@@ -79,6 +79,8 @@ export interface Me {
   setup: boolean;
   ip: string;
   canLogout: boolean;
+  /** 활성 부서원 수. 0이면 명단을 아직 올리지 않은 것 */
+  memberCount: number;
 }
 
 export interface MemberInput {

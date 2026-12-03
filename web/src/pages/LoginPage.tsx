@@ -43,7 +43,14 @@ export function LoginPage() {
   return (
     <div className="mx-auto max-w-md space-y-4 pt-6">
       <Card title={me?.member ? "다른 ID로 들어가기" : "ID로 들어가기"}>
-        {me && !me.member && (
+        {me && me.memberCount === 0 && (
+          <div className="mb-4 rounded-md bg-amber-50 p-3 text-sm text-amber-900">
+            <b>부서원 명단이 아직 비어 있어요.</b> 알리미가 실행 중인 PC(공유PC)에서{" "}
+            <span className="font-mono">http://localhost:{location.port || "80"}</span> 으로 열어{" "}
+            <b>관리 › 부서원 › 엑셀 올리기</b>로 명단을 먼저 올려 주세요.
+          </div>
+        )}
+        {me && !me.member && me.memberCount > 0 && (
           <p className="mb-4 text-sm text-slate-600">
             이 PC(<span className="font-mono">{me.ip}</span>)는 부서원 명단에 없어요. 명단의 <b>ID</b>를
             입력해 주세요. 한 번 들어오면 이 브라우저에서는 30일 동안 다시 묻지 않아요.

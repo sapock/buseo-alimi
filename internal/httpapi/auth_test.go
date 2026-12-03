@@ -63,11 +63,12 @@ type me struct {
 		ID   string `json:"id"`
 		Name string `json:"name"`
 	} `json:"member"`
-	Via       string `json:"via"`
-	Admin     bool   `json:"admin"`
-	Setup     bool   `json:"setup"`
-	IP        string `json:"ip"`
-	CanLogout bool   `json:"canLogout"`
+	Via         string `json:"via"`
+	Admin       bool   `json:"admin"`
+	Setup       bool   `json:"setup"`
+	IP          string `json:"ip"`
+	CanLogout   bool   `json:"canLogout"`
+	MemberCount int    `json:"memberCount"`
 }
 
 func (c *client) me() me {
@@ -84,8 +85,12 @@ func TestFirstSetupFromLocalhost(t *testing.T) {
 	c := newClient(t, env)
 
 	m := c.me()
-	if m.Member != nil || !m.Setup || !m.Admin || m.IP != "127.0.0.1" {
+	if m.Member != nil || !m.Setup || !m.Admin || m.IP != "127.0.0.1" || m.MemberCount != 0 {
 		t.Fatalf("빈 명단에서 localhost = %+v", m)
+	}
+	var e ErrorBody
+	if s := c.send("POST", "/api/login", `{"id":"boss"}`, &e); s != 404 || e.Error.Code != "no_members" {
+		t.Errorf("빈 명단 로그인 = %d %+v", s, e)
 	}
 	if s := c.get("/api/members", nil); s != 200 {
 		t.Errorf("설정 모드 명단 보기 = %d", s)
@@ -130,7 +135,10 @@ func TestFirstSetupFromLocalhost(t *testing.T) {
 	if m := c.me(); m.Member != nil {
 		t.Errorf("나간 뒤 = %+v", m)
 	}
-	if s := c.send("POST", "/api/login", `{"id":"nobody"}`, nil); s != 404 {
+	if m := c.me(); m.MemberCount != 1 {
+		t.Errorf("부서원 수 = %d", m.MemberCount)
+	}
+	if s := c.send("POST", "/api/login", `{"id":"nobody"}`, &e); s != 404 || e.Error.Code != "unknown_id" {
 		t.Errorf("없는 ID 로그인 = %d", s)
 	}
 }

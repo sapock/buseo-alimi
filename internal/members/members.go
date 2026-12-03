@@ -276,6 +276,13 @@ func (s *Store) checkIP(ctx context.Context, q Queryer, ip, exceptID string) err
 	return fmt.Errorf("%w (%s)", ErrDuplicateIP, owner)
 }
 
+// ActiveCount는 활성 부서원 수다.
+func (s *Store) ActiveCount(ctx context.Context) (int, error) {
+	var n int
+	err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM members WHERE active = 1`).Scan(&n)
+	return n, err
+}
+
 // HasAdmin은 명단에서 관리자로 지정된 활성 부서원이 있는지, 또는 ids 중 활성 부서원이 있는지 본다.
 func (s *Store) HasAdmin(ctx context.Context, ids []string) (bool, error) {
 	var n int

@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -85,15 +86,27 @@ type meResponse struct {
 	auth.Identity
 	// CanLogout은 ID를 입력해 들어온 상태(쿠키)라서 '나가기'가 의미 있는지다.
 	CanLogout bool `json:"canLogout"`
+	// MemberCount는 활성 부서원 수다. 0이면 로그인 화면이 "명단을 먼저 올려 주세요"라고 안내한다.
+	MemberCount int `json:"memberCount"`
 }
 
-func meOf(id auth.Identity) meResponse {
-	return meResponse{Identity: id, CanLogout: id.Via == "cookie"}
+func (h *handlers) meOf(ctx context.Context, id auth.Identity) (meResponse, error) {
+	n, err := h.Members.ActiveCount(ctx)
+	return meResponse{Identity: id, CanLogout: id.Via == "cookie", MemberCount: n}, err
+}
+
+func (h *handlers) writeMe(w http.ResponseWriter, r *http.Request, id auth.Identity) {
+	me, err := h.meOf(r.Context(), id)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, me)
 }
 
 // me는 지금 접속한 사람을 알려 준다. 모르면 member가 null이다(401이 아님 — 화면이 로그인 화면을 띄운다).
 func (h *handlers) me(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, meOf(auth.From(r.Context())))
+	h.writeMe(w, r, auth.From(r.Context()))
 }
 
 func (h *handlers) login(w http.ResponseWriter, r *http.Request) {
@@ -107,6 +120,11 @@ func (h *handlers) login(w http.ResponseWriter, r *http.Request) {
 	ip := auth.ClientIP(r)
 	m, err := h.Members.Get(ctx, body.ID)
 	if errors.Is(err, members.ErrNotFound) || (err == nil && !m.Active) {
+		if n, cerr := h.Members.ActiveCount(ctx); cerr == nil && n == 0 {
+			writeError(w, http.StatusNotFound, "no_members",
+				"부서원 명단이 아직 비어 있어요. 공유PC에서 http://localhost 주소로 열어 관리 › 부서원에서 명단을 먼저 올려 주세요")
+			return
+		}
 		writeError(w, http.StatusNotFound, "unknown_id", "명단에 없는 ID예요. 철자를 확인하거나 관리자에게 물어봐 주세요")
 		return
 	}
@@ -125,8 +143,7 @@ func (h *handlers) login(w http.ResponseWriter, r *http.Request) {
 	}
 	audit.Log(ctx, h.DB, audit.Entry{ActorID: m.ID, IP: ip, Action: "login", TargetType: "member", TargetID: m.ID})
 
-	id := auth.Identity{Member: &m, Via: "cookie", Admin: h.Auth.IsAdmin(m), IP: ip}
-	writeJSON(w, http.StatusOK, meOf(id))
+	h.writeMe(w, r, auth.Identity{Member: &m, Via: "cookie", Admin: h.Auth.IsAdmin(m), IP: ip})
 }
 
 // logout은 쿠키를 지운다. IP가 명단에 있으면 그 사람으로 다시 확인된다.
@@ -140,7 +157,7 @@ func (h *handlers) logout(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, meOf(id))
+	h.writeMe(w, r, id)
 }
 
 func (h *handlers) idLogins(w http.ResponseWriter, r *http.Request) {
