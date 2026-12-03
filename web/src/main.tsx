@@ -1,17 +1,22 @@
 import { lazy, StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter, Route, Routes } from "react-router";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import "./index.css";
 import { Layout } from "./components/Layout";
 import { HomePage } from "./pages/HomePage";
-import { SseSpikePage } from "./pages/SseSpikePage";
+import { LoginPage } from "./pages/LoginPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
+import { AdminLayout } from "./pages/admin/AdminLayout";
+import { IdLoginsPage } from "./pages/admin/IdLoginsPage";
+import { MembersPage } from "./pages/admin/MembersPage";
+import { SseSpikePage } from "./pages/admin/SseSpikePage";
+import { SystemPage } from "./pages/admin/SystemPage";
 
 // 편집기(TipTap)는 무거워서 그 화면을 열 때만 불러온다.
 const PasteSpikePage = lazy(() =>
-  import("./pages/PasteSpikePage").then((m) => ({ default: m.PasteSpikePage })),
+  import("./pages/admin/PasteSpikePage").then((m) => ({ default: m.PasteSpikePage })),
 );
 
 const loading = <p className="text-sm text-slate-500">불러오는 중…</p>;
@@ -29,15 +34,25 @@ createRoot(document.getElementById("root")!).render(
         <Routes>
           <Route element={<Layout />}>
             <Route index element={<HomePage />} />
-            <Route
-              path="spike/paste"
-              element={
-                <Suspense fallback={loading}>
-                  <PasteSpikePage />
-                </Suspense>
-              }
-            />
-            <Route path="spike/sse" element={<SseSpikePage />} />
+            <Route path="login" element={<LoginPage />} />
+            <Route path="admin" element={<AdminLayout />}>
+              <Route index element={<Navigate to="members" replace />} />
+              <Route path="members" element={<MembersPage />} />
+              <Route path="id-logins" element={<IdLoginsPage />} />
+              <Route path="system" element={<SystemPage />} />
+              <Route
+                path="paste"
+                element={
+                  <Suspense fallback={loading}>
+                    <PasteSpikePage />
+                  </Suspense>
+                }
+              />
+              <Route path="sse" element={<SseSpikePage />} />
+            </Route>
+            {/* 0단계 주소로 들어와도 열리게 */}
+            <Route path="spike/paste" element={<Navigate to="/admin/paste" replace />} />
+            <Route path="spike/sse" element={<Navigate to="/admin/sse" replace />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
         </Routes>

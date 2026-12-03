@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -12,8 +13,10 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/sapock/buseo-alimi/internal/auth"
 	"github.com/sapock/buseo-alimi/internal/db"
 	"github.com/sapock/buseo-alimi/internal/events"
+	"github.com/sapock/buseo-alimi/internal/members"
 )
 
 var testWeb = fstest.MapFS{
@@ -22,19 +25,37 @@ var testWeb = fstest.MapFS{
 	"favicon.svg":      {Data: []byte("<svg/>")},
 }
 
-func newTestServer(t *testing.T, dev bool) *httptest.Server {
+type testEnv struct {
+	*httptest.Server
+	DB      *sql.DB
+	Members *members.Store
+}
+
+func newTestEnv(t *testing.T, dev bool, admins ...string) *testEnv {
 	t.Helper()
 	conn, err := db.Open(filepath.Join(t.TempDir(), "t.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { conn.Close() })
+	ctx := context.Background()
+	if _, err := db.Migrate(ctx, conn, t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	store := members.NewStore(conn)
+	a, err := auth.New(ctx, conn, store, admins, dev)
+	if err != nil {
+		t.Fatal(err)
+	}
 	srv := httptest.NewServer(New(Deps{
 		DB: conn, Hub: events.NewHub(), Web: testWeb, Version: "test", Started: time.Now(), Dev: dev,
+		Auth: a, Members: store,
 	}))
 	t.Cleanup(srv.Close)
-	return srv
+	return &testEnv{Server: srv, DB: conn, Members: store}
 }
+
+func newTestServer(t *testing.T, dev bool) *httptest.Server { return newTestEnv(t, dev).Server }
 
 func get(t *testing.T, url string) (*http.Response, string) {
 	t.Helper()
@@ -132,7 +153,8 @@ func TestNoWebBuilt(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close()
-	srv := httptest.NewServer(New(Deps{DB: conn, Hub: events.NewHub(), Web: fstest.MapFS{}, Started: time.Now()}))
+	srv := httptest.NewServer(New(Deps{DB: conn, Hub: events.NewHub(), Web: fstest.MapFS{}, Started: time.Now(),
+		Members: members.NewStore(conn)}))
 	defer srv.Close()
 
 	resp, body := get(t, srv.URL+"/")
@@ -143,7 +165,7 @@ func TestNoWebBuilt(t *testing.T) {
 
 func TestDevRoutesOnlyInDevMode(t *testing.T) {
 	prod := newTestServer(t, false)
-	resp, err := http.Post(prod.URL+"/api/dev/broadcast", "application/json", strings.NewReader(`{"message":"hi"}`))
+	resp, err := postJSON(prod.URL+"/api/dev/broadcast", `{"message":"hi"}`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +175,7 @@ func TestDevRoutesOnlyInDevMode(t *testing.T) {
 	}
 
 	dev := newTestServer(t, true)
-	resp, err = http.Post(dev.URL+"/api/dev/broadcast", "application/json", strings.NewReader(`{"message":"hi"}`))
+	resp, err = postJSON(dev.URL+"/api/dev/broadcast", `{"message":"hi"}`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,7 +213,7 @@ func TestDevBroadcastReachesSSE(t *testing.T) {
 	}()
 	waitFor(t, lines, `"hello"`)
 
-	r2, err := http.Post(srv.URL+"/api/dev/broadcast", "application/json", strings.NewReader(`{"message":"안녕"}`))
+	r2, err := postJSON(srv.URL+"/api/dev/broadcast", `{"message":"안녕"}`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -217,4 +239,11 @@ func waitFor(t *testing.T, ch <-chan string, substr string) {
 			t.Fatalf("%q가 오지 않았다. 받은 내용: %q", substr, seen.String())
 		}
 	}
+}
+
+func postJSON(url, body string) (*http.Response, error) {
+	req, _ := http.NewRequest(http.MethodPost, url, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set(WriteHeader, "1")
+	return http.DefaultClient.Do(req)
 }

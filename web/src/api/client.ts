@@ -13,6 +13,9 @@ export class ApiError extends Error {
 
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers);
+  const method = (init?.method ?? "GET").toUpperCase();
+  // 쓰기 요청에는 이 헤더가 있어야 서버가 받는다(다른 사이트에서 보낸 요청을 막기 위해).
+  if (method !== "GET" && method !== "HEAD") headers.set("X-Alimi", "1");
   if (init?.body && !(init.body instanceof FormData) && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
@@ -47,4 +50,85 @@ export interface Health {
 
 export interface WhoAmI {
   ip: string;
+}
+
+/** JSON 본문으로 쓰기 요청을 보낸다. */
+export function send<T>(method: "POST" | "PATCH" | "PUT" | "DELETE", path: string, body?: unknown) {
+  return api<T>(path, { method, body: JSON.stringify(body ?? {}) });
+}
+
+export interface Member {
+  id: string;
+  name: string;
+  /** 관리자에게만 채워져 와요. */
+  ip: string;
+  group: string;
+  isAdmin: boolean;
+  active: boolean;
+  createdAt: number;
+  updatedAt: number;
+  /** 설정 파일(alimi.toml)의 admins에 있어 화면에서 해제할 수 없는 관리자 */
+  configAdmin: boolean;
+}
+
+export interface Me {
+  member: Member | null;
+  via: "cookie" | "ip" | "dev" | "";
+  admin: boolean;
+  /** 관리자가 아직 없어 공유PC(localhost) 접속을 관리자로 보는 상태 */
+  setup: boolean;
+  ip: string;
+  canLogout: boolean;
+}
+
+export interface MemberInput {
+  id?: string;
+  name?: string;
+  ip?: string;
+  group?: string;
+  isAdmin?: boolean;
+  active?: boolean;
+}
+
+export interface RowError {
+  line: number;
+  id: string;
+  name: string;
+  ip: string;
+  message: string;
+}
+
+export interface ImportPlan {
+  add: Member[];
+  change: { before: Member; after: Member; fields: ("name" | "ip" | "group" | "active")[] }[];
+  deactivate: Member[];
+  unchanged: number;
+  errors: RowError[];
+  sheetName: string;
+  hasGroup: boolean;
+  ignoredColumns: string[];
+}
+
+export interface ImportPreview {
+  token: string;
+  fileName: string;
+  plan: ImportPlan;
+}
+
+export interface ImportResult {
+  file: string;
+  added: number;
+  changed: number;
+  deactivated: number;
+  unchanged: number;
+  errors: number;
+}
+
+export interface IdLogin {
+  at: number;
+  memberId: string;
+  name: string;
+  memberIp: string;
+  ip: string;
+  userAgent: string;
 }

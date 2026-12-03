@@ -8,14 +8,15 @@ import (
 	"encoding/json"
 	"io/fs"
 	"log/slog"
-	"net"
 	"net/http"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
+	"github.com/sapock/buseo-alimi/internal/auth"
 	"github.com/sapock/buseo-alimi/internal/events"
+	"github.com/sapock/buseo-alimi/internal/members"
 )
 
 // Deps는 핸들러가 쓰는 것들이다.
@@ -25,12 +26,16 @@ type Deps struct {
 	Web     fs.FS // 빌드된 화면(index.html이 없으면 '화면 없음' 안내)
 	Version string
 	Started time.Time
-	// Dev는 개발·시험용 API(/api/dev/*)를 켠다. 배포 운영에서는 끈다.
+	// Dev는 개발·시험용 API(/api/dev/*)와 X-Dev-As 헤더를 켠다. 배포 운영에서는 끈다.
 	Dev bool
+
+	Auth    *auth.Service
+	Members *members.Store
 }
 
 // New는 전체 라우터를 만든다.
 func New(d Deps) http.Handler {
+	h := &handlers{Deps: d, imports: newImportCache()}
 	r := chi.NewRouter()
 	r.Use(middleware.Recoverer)
 	r.Use(securityHeaders)
@@ -41,11 +46,38 @@ func New(d Deps) http.Handler {
 		api.Get("/whoami", whoami)
 		api.Handle("/events", d.Hub)
 
-		if d.Dev {
-			api.Route("/dev", func(dev chi.Router) {
-				dev.Post("/broadcast", d.devBroadcast)
+		api.Group(func(g chi.Router) {
+			g.Use(sameOriginWrites)
+			g.Use(h.identify)
+
+			g.Get("/me", h.me)
+			g.Post("/login", h.login)
+			g.Post("/logout", h.logout)
+
+			// 부서원(또는 첫 설정 중인 관리자)만
+			g.Group(func(m chi.Router) {
+				m.Use(requireKnown)
+				m.Get("/members", h.listMembers)
 			})
-		}
+
+			// 관리자만
+			g.Group(func(a chi.Router) {
+				a.Use(requireAdmin)
+				a.Post("/members", h.createMember)
+				a.Patch("/members/{id}", h.updateMember)
+				a.Get("/members/template.xlsx", h.memberTemplate)
+				a.Get("/members/export.xlsx", h.memberExport)
+				a.Post("/members/import/preview", h.importPreview)
+				a.Post("/members/import/apply", h.importApply)
+				a.Get("/admin/id-logins", h.idLogins)
+			})
+
+			if d.Dev {
+				g.Route("/dev", func(dev chi.Router) {
+					dev.Post("/broadcast", d.devBroadcast)
+				})
+			}
+		})
 
 		api.NotFound(func(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, "not_found", "없는 API예요: "+r.URL.Path)
@@ -102,15 +134,8 @@ func (d Deps) devBroadcast(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]int{"clients": d.Hub.Clients()})
 }
 
-// ClientIP는 요청을 보낸 PC의 IP다. 프록시 없이 직접 받으므로 RemoteAddr만 믿는다
-// (X-Forwarded-For 같은 헤더는 누구나 꾸밀 수 있어 보지 않는다).
-func ClientIP(r *http.Request) string {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return r.RemoteAddr
-	}
-	return host
-}
+// ClientIP는 요청을 보낸 PC의 IP다(auth.ClientIP).
+func ClientIP(r *http.Request) string { return auth.ClientIP(r) }
 
 // ErrorBody는 API 오류 응답 형식이다: {"error": {"code": "...", "message": "..."}}.
 type ErrorBody struct {
