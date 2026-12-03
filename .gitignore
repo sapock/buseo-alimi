@@ -1,0 +1,18 @@
+# 빌드 결과
+/dist/
+/internal/webui/dist/*
+!/internal/webui/dist/.keep
+
+# 개발 중 데이터 폴더
+/data/
+
+# 프론트엔드
+/web/node_modules/
+/web/dist/
+/web/*.tsbuildinfo
+
+# 편집기·OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

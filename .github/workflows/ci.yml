@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # git describe로 버전을 붙이려고
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - name: 웹 — 설치
+        working-directory: web
+        run: pnpm install --frozen-lockfile
+
+      - name: 웹 — 형식·타입·테스트
+        working-directory: web
+        run: |
+          pnpm format:check
+          pnpm typecheck
+          pnpm test
+
+      - name: Go — 형식·검사·테스트
+        run: |
+          test -z "$(gofmt -l .)" || { gofmt -l .; echo "gofmt가 필요한 파일이 있어요"; exit 1; }
+          go vet ./...
+          GOOS=windows go vet ./...
+          go test ./...
+
+      - name: 빌드 (웹 포함, Windows·Linux)
+        run: scripts/build.sh
+
+      - name: Windows 실행 파일 올리기
+        uses: actions/upload-artifact@v4
+        with:
+          name: alimi-windows
+          path: |
+            dist/alimi.exe
+            dist/SHA256SUMS.txt
+          retention-days: 14

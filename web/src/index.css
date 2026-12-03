@@ -1,0 +1,65 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans:
+    "Pretendard", "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo", system-ui, -apple-system, "Segoe UI",
+    sans-serif;
+}
+
+html,
+body {
+  @apply bg-slate-50 text-slate-900 antialiased;
+}
+
+/* 글 본문(붙여넣은 메일 포함)이 화면에서 읽기 좋게 보이도록 하는 기본 스타일 */
+.prose-body {
+  @apply leading-relaxed text-[15px];
+}
+.prose-body p {
+  @apply my-2;
+}
+.prose-body h1 {
+  @apply mt-4 mb-2 text-xl font-bold;
+}
+.prose-body h2 {
+  @apply mt-4 mb-2 text-lg font-bold;
+}
+.prose-body h3 {
+  @apply mt-3 mb-1 font-bold;
+}
+.prose-body ul {
+  @apply my-2 list-disc pl-6;
+}
+.prose-body ol {
+  @apply my-2 list-decimal pl-6;
+}
+.prose-body a {
+  @apply text-blue-700 underline;
+}
+.prose-body blockquote {
+  @apply my-2 border-l-4 border-slate-300 pl-3 text-slate-600;
+}
+.prose-body table {
+  @apply my-3 border-collapse text-sm;
+}
+.prose-body td,
+.prose-body th {
+  @apply border border-slate-300 px-2 py-1 align-top;
+}
+.prose-body th {
+  @apply bg-slate-100 font-semibold;
+}
+.prose-body img {
+  @apply my-2 inline-block max-w-full rounded;
+}
+.prose-body img.img-broken {
+  @apply outline-2 outline-red-500 outline-dashed;
+}
+
+/* TipTap 편집 영역 */
+.tiptap {
+  @apply min-h-60 outline-none;
+}
+.tiptap .selectedCell {
+  @apply bg-blue-50;
+}

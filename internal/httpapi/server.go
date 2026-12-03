@@ -1,0 +1,172 @@
+// Package httpapi는 HTTP 라우터와 핸들러를 모은다: /api/* JSON API, /api/events SSE,
+// 그리고 실행 파일에 넣은 웹 화면(SPA).
+package httpapi
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"io/fs"
+	"log/slog"
+	"net"
+	"net/http"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
+
+	"github.com/sapock/buseo-alimi/internal/events"
+)
+
+// Deps는 핸들러가 쓰는 것들이다.
+type Deps struct {
+	DB      *sql.DB
+	Hub     *events.Hub
+	Web     fs.FS // 빌드된 화면(index.html이 없으면 '화면 없음' 안내)
+	Version string
+	Started time.Time
+	// Dev는 개발·시험용 API(/api/dev/*)를 켠다. 배포 운영에서는 끈다.
+	Dev bool
+}
+
+// New는 전체 라우터를 만든다.
+func New(d Deps) http.Handler {
+	r := chi.NewRouter()
+	r.Use(middleware.Recoverer)
+	r.Use(securityHeaders)
+	r.Use(requestLog)
+
+	r.Route("/api", func(api chi.Router) {
+		api.Get("/health", d.health)
+		api.Get("/whoami", whoami)
+		api.Handle("/events", d.Hub)
+
+		if d.Dev {
+			api.Route("/dev", func(dev chi.Router) {
+				dev.Post("/broadcast", d.devBroadcast)
+			})
+		}
+
+		api.NotFound(func(w http.ResponseWriter, r *http.Request) {
+			writeError(w, http.StatusNotFound, "not_found", "없는 API예요: "+r.URL.Path)
+		})
+		api.MethodNotAllowed(func(w http.ResponseWriter, r *http.Request) {
+			writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", r.Method+" 요청은 받지 않아요")
+		})
+	})
+
+	r.Handle("/*", spaHandler(d.Web))
+	return r
+}
+
+// health는 서버·DB 상태를 알려 준다(설치 확인, 감시용).
+func (d Deps) health(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+	defer cancel()
+
+	status, dbState := http.StatusOK, "ok"
+	if err := d.DB.PingContext(ctx); err != nil {
+		status, dbState = http.StatusServiceUnavailable, err.Error()
+	}
+	writeJSON(w, status, map[string]any{
+		"status":     map[bool]string{true: "ok", false: "error"}[status == http.StatusOK],
+		"version":    d.Version,
+		"startedAt":  d.Started.UnixMilli(),
+		"now":        time.Now().UnixMilli(),
+		"db":         dbState,
+		"sseClients": d.Hub.Clients(),
+		"dev":        d.Dev,
+	})
+}
+
+// whoami는 서버가 본 접속 IP를 돌려준다. 부서원 식별이 IP 기준이라 설치할 때 이것부터 확인한다.
+func whoami(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]string{"ip": ClientIP(r)})
+}
+
+// devBroadcast는 접속한 모든 브라우저에 시험 메시지를 보낸다(SSE 시험용, --dev에서만).
+func (d Deps) devBroadcast(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Message string `json:"message"`
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Message == "" {
+		writeError(w, http.StatusBadRequest, "bad_request", `{"message": "..."} 형식으로 보내 주세요`)
+		return
+	}
+	d.Hub.Publish(events.Event{Type: "dev.broadcast", Data: map[string]any{
+		"message": body.Message,
+		"from":    ClientIP(r),
+		"at":      time.Now().UnixMilli(),
+	}})
+	writeJSON(w, http.StatusOK, map[string]int{"clients": d.Hub.Clients()})
+}
+
+// ClientIP는 요청을 보낸 PC의 IP다. 프록시 없이 직접 받으므로 RemoteAddr만 믿는다
+// (X-Forwarded-For 같은 헤더는 누구나 꾸밀 수 있어 보지 않는다).
+func ClientIP(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
+// ErrorBody는 API 오류 응답 형식이다: {"error": {"code": "...", "message": "..."}}.
+type ErrorBody struct {
+	Error struct {
+		Code    string `json:"code"`
+		Message string `json:"message"`
+	} `json:"error"`
+}
+
+func writeError(w http.ResponseWriter, status int, code, message string) {
+	var b ErrorBody
+	b.Error.Code, b.Error.Message = code, message
+	writeJSON(w, status, b)
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	if err := json.NewEncoder(w).Encode(v); err != nil {
+		slog.Warn("JSON 응답 쓰기 실패", "err", err)
+	}
+}
+
+// securityHeaders는 모든 응답에 보안 헤더를 붙인다.
+// 본문에는 붙여넣은 메일의 인라인 스타일과 외부 이미지가 있을 수 있어 style·img만 넓게 연다.
+func securityHeaders(next http.Handler) http.Handler {
+	const csp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
+		"img-src 'self' data: blob: http: https:; font-src 'self' data:; connect-src 'self'; " +
+		"object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("Content-Security-Policy", csp)
+		next.ServeHTTP(w, r)
+	})
+}
+
+// requestLog는 API 요청을 남긴다(상태 확인·SSE·정적 파일은 너무 잦아 디버그 수준).
+func requestLog(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
+		next.ServeHTTP(ww, r)
+
+		level := slog.LevelDebug
+		p := r.URL.Path
+		if len(p) >= 5 && p[:5] == "/api/" && p != "/api/health" && p != "/api/events" {
+			level = slog.LevelInfo
+		}
+		if ww.Status() >= 500 {
+			level = slog.LevelError
+		}
+		slog.Log(r.Context(), level, "요청", "method", r.Method, "path", p, "status", ww.Status(),
+			"ms", time.Since(start).Milliseconds(), "ip", ClientIP(r))
+	})
+}
