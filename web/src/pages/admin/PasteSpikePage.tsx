@@ -5,8 +5,8 @@ import { TableKit } from "@tiptap/extension-table";
 import Image from "@tiptap/extension-image";
 import { TextStyleKit } from "@tiptap/extension-text-style";
 
-import { Card } from "../components/Layout";
-import { analyzeHtml, verdicts, type ClipboardInfo, type HtmlStats } from "../spike/analyze";
+import { Card } from "../../components/ui";
+import { analyzeHtml, verdicts, type ClipboardInfo, type HtmlStats } from "../../spike/analyze";
 
 interface PasteResult {
   at: string;

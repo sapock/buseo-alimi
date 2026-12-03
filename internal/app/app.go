@@ -12,11 +12,13 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/sapock/buseo-alimi/internal/auth"
 	"github.com/sapock/buseo-alimi/internal/buildinfo"
 	"github.com/sapock/buseo-alimi/internal/config"
 	"github.com/sapock/buseo-alimi/internal/db"
 	"github.com/sapock/buseo-alimi/internal/events"
 	"github.com/sapock/buseo-alimi/internal/httpapi"
+	"github.com/sapock/buseo-alimi/internal/members"
 	"github.com/sapock/buseo-alimi/internal/netinfo"
 	"github.com/sapock/buseo-alimi/internal/webui"
 	"github.com/sapock/buseo-alimi/internal/winsvc"
@@ -55,6 +57,12 @@ func Run(ctx context.Context, cfg config.Config, opt Options) error {
 		slog.Info("DB 스키마를 올렸어요", "from", mres.From, "to", mres.To, "backup", mres.BackupPath)
 	}
 
+	store := members.NewStore(conn)
+	authSvc, err := auth.New(ctx, conn, store, cfg.Admins, opt.Dev)
+	if err != nil {
+		return err
+	}
+
 	port := cfg.Port
 	switch {
 	case opt.PortOverride > 0:
@@ -91,6 +99,7 @@ func Run(ctx context.Context, cfg config.Config, opt Options) error {
 	}
 	handler := httpapi.New(httpapi.Deps{
 		DB: conn, Hub: hub, Web: webui.FS(), Version: buildinfo.Version, Started: started, Dev: opt.Dev,
+		Auth: authSvc, Members: store,
 	})
 
 	// SSE 같은 긴 요청은 baseCtx가 끝나면 함께 끝난다. Shutdown만으로는 끝나지 않기 때문이다.
