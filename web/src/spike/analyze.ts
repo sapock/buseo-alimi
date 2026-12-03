@@ -14,6 +14,12 @@ export interface HtmlStats {
   vmlImages: number;
   /** style 속성이 붙은 요소 수 */
   styled: number;
+  /** style 속성이 붙은 태그별 개수 (예: span 50, p 30) */
+  styledTags: Record<string, number>;
+  /** style 안의 속성별 개수 (예: font-family 40, color 3) — 메일 내용은 담지 않는다 */
+  styleProps: Record<string, number>;
+  /** http(s) 이미지의 호스트별 개수 — 웹메일 이미지는 로그인이 필요한 메일 서버 주소일 수 있다 */
+  imageHosts: Record<string, number>;
   /** Outlook·Word가 남기는 흔적(mso- 스타일, MsoNormal, <o:p>) 개수 */
   msoMarkers: number;
 }
@@ -54,10 +60,43 @@ function count(html: string, re: RegExp): number {
   return html.match(re)?.length ?? 0;
 }
 
+function bump(m: Record<string, number>, key: string) {
+  m[key] = (m[key] ?? 0) + 1;
+}
+
+function styleStats(html: string) {
+  const tags: Record<string, number> = {};
+  const props: Record<string, number> = {};
+  const re = /<([a-z][a-z0-9:-]*)\b[^>]*?\bstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
+  for (const m of html.matchAll(re)) {
+    bump(tags, m[1]!.toLowerCase());
+    // HTML 안에서는 &quot; 등으로 적혀 있을 수 있지만 속성 이름만 세므로 상관없다.
+    for (const decl of (m[2] ?? m[3] ?? "").split(";")) {
+      const name = decl.split(":")[0]?.trim().toLowerCase();
+      if (name && /^[a-z-]+$/.test(name)) bump(props, name);
+    }
+  }
+  return { tags, props };
+}
+
+function hostOf(src: string): string {
+  try {
+    return new URL(src).host || "(없음)";
+  } catch {
+    return "(잘못된 주소)";
+  }
+}
+
 export function analyzeHtml(html: string): HtmlStats {
   const images = emptyImages();
+  const imageHosts: Record<string, number> = {};
   const imgSrcs = srcs(html, "img");
-  for (const s of imgSrcs) images[classifySrc(s)]++;
+  for (const s of imgSrcs) {
+    const kind = classifySrc(s);
+    images[kind]++;
+    if (kind === "http" || kind === "https") bump(imageHosts, hostOf(s));
+  }
+  const style = styleStats(html);
   return {
     length: html.length,
     tables: count(html, /<table\b/gi),
@@ -66,8 +105,26 @@ export function analyzeHtml(html: string): HtmlStats {
     imageTotal: imgSrcs.length,
     vmlImages: srcs(html, "v:imagedata").length,
     styled: count(html, /<[a-z][^>]*\bstyle\s*=/gi),
+    styledTags: style.tags,
+    styleProps: style.props,
+    imageHosts,
     msoMarkers: count(html, /mso-[a-z-]+\s*:|class\s*=\s*["']?Mso|<o:p\b/gi),
   };
+}
+
+/** 개수가 많은 순으로 "이름 개수" 목록을 만든다. */
+export function topEntries(m: Record<string, number>, n: number): [string, number][] {
+  return Object.entries(m)
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, n);
+}
+
+/** 원본에 있던 style 속성 중 편집기에서 줄어든 것(많이 줄어든 순). */
+export function lostStyleProps(source: HtmlStats, result: HtmlStats): [string, number, number][] {
+  return Object.entries(source.styleProps)
+    .map(([k, v]): [string, number, number] => [k, v, result.styleProps[k] ?? 0])
+    .filter(([, before, after]) => after < before)
+    .sort((a, b) => b[1] - b[2] - (a[1] - a[2]) || a[0].localeCompare(b[0]));
 }
 
 /** 브라우저가 서버 없이는 보여 줄 수 없는 이미지 수(cid:·file:·상대 경로). */
@@ -117,9 +174,19 @@ export function verdicts(clip: ClipboardInfo, source: HtmlStats, result: HtmlSta
   if (imageFiles > 0) {
     out.push(`클립보드에 이미지 파일 ${imageFiles}개가 함께 있어요 — 자동 업로드에 쓸 수 있어요.`);
   }
+  const hosts = topEntries(source.imageHosts, 5);
+  if (hosts.length > 0) {
+    out.push(`이미지 주소의 서버: ${hosts.map(([h, n]) => `${h} ${n}`).join(", ")}`);
+  }
   if (source.styled > 0) {
     const kept = result.styled;
     out.push(`서식(style)이 붙은 요소: 원본 ${source.styled}개 → 편집기 ${kept}개`);
+    const tags = topEntries(source.styledTags, 6);
+    out.push(`서식이 붙은 태그(원본): ${tags.map(([t, n]) => `${t} ${n}`).join(", ")}`);
+    const lost = lostStyleProps(source, result).slice(0, 10);
+    if (lost.length > 0) {
+      out.push(`사라진 서식 속성(원본→편집기): ${lost.map(([p, a, b]) => `${p} ${a}→${b}`).join(", ")}`);
+    }
   }
   if (source.msoMarkers > 0) {
     out.push(`Outlook/Word 서식 흔적 ${source.msoMarkers}개 — 저장할 때 정리 대상이에요.`);

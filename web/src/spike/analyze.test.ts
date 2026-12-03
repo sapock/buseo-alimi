@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { analyzeHtml, classifySrc, unreachableImages, verdicts, type ClipboardInfo } from "./analyze";
+import {
+  analyzeHtml,
+  classifySrc,
+  lostStyleProps,
+  topEntries,
+  unreachableImages,
+  verdicts,
+  type ClipboardInfo,
+} from "./analyze";
 
 describe("classifySrc", () => {
   it.each([
@@ -87,6 +95,54 @@ describe("verdicts", () => {
   it("문제가 없으면 그렇다고 말한다", () => {
     expect(verdicts(clip(), analyzeHtml("<p>a</p>"), analyzeHtml("<p>a</p>"))).toEqual([
       "특이한 점이 없어요.",
+    ]);
+  });
+});
+
+describe("서식·이미지 서버 통계", () => {
+  const html = `<p style="margin:0;font-family:'맑은 고딕'"><span style="font-size:10pt; color:#c00">a</span></p>
+    <td style='text-align:center;background-color:#eee'>b</td>
+    <img src="https://mail.example.co.kr/attach/1.png"><img src="https://mail.example.co.kr/attach/2.png">
+    <img src="http://cdn.example.com/x.gif">`;
+
+  it("태그·속성·이미지 서버를 센다", () => {
+    const s = analyzeHtml(html);
+    expect(s.styledTags).toEqual({ p: 1, span: 1, td: 1 });
+    expect(s.styleProps).toEqual({
+      margin: 1,
+      "font-family": 1,
+      "font-size": 1,
+      color: 1,
+      "text-align": 1,
+      "background-color": 1,
+    });
+    expect(s.imageHosts).toEqual({ "mail.example.co.kr": 2, "cdn.example.com": 1 });
+  });
+
+  it("사라진 속성을 많이 줄어든 순으로 알려 준다", () => {
+    const src = analyzeHtml(html + `<span style="font-size:9pt">c</span>`);
+    const res = analyzeHtml(`<span style="color:#c00">a</span>`);
+    expect(lostStyleProps(src, res).map(([p]) => p)).toEqual([
+      "font-size",
+      "background-color",
+      "font-family",
+      "margin",
+      "text-align",
+    ]);
+    const v = verdicts(
+      { types: ["text/html"], htmlLength: 1, textLength: 1, rtfLength: 0, files: [] },
+      src,
+      res,
+    ).join("\n");
+    expect(v).toContain("사라진 서식 속성(원본→편집기): font-size 2→0");
+    expect(v).toContain("이미지 주소의 서버: mail.example.co.kr 2, cdn.example.com 1");
+    expect(v).toContain("서식이 붙은 태그(원본): span 2, p 1, td 1");
+  });
+
+  it("topEntries는 개수 순, 같으면 이름 순", () => {
+    expect(topEntries({ b: 1, a: 1, c: 3 }, 2)).toEqual([
+      ["c", 3],
+      ["a", 1],
     ]);
   });
 });
