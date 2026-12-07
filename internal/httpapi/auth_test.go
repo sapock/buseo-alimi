@@ -340,3 +340,40 @@ func TestTemplateDownload(t *testing.T) {
 		t.Errorf("파일 이름 = %s", cd)
 	}
 }
+
+func TestImportPaste(t *testing.T) {
+	env := newTestEnv(t, false)
+	c := newClient(t, env)
+	var p struct {
+		Token    string `json:"token"`
+		FileName string `json:"fileName"`
+		Plan     struct {
+			Add          []map[string]any `json:"add"`
+			AssumedOrder bool             `json:"assumedOrder"`
+		} `json:"plan"`
+	}
+	if s := c.send("POST", "/api/members/import/preview", `{"text":"이름\tID\tIP\r\n홍길동\thong\t10.0.0.1\r\n"}`, &p); s != 200 {
+		t.Fatalf("붙여넣기 미리보기 = %d", s)
+	}
+	if len(p.Plan.Add) != 1 || p.FileName != "붙여넣은 표" || p.Plan.AssumedOrder {
+		t.Fatalf("= %+v", p)
+	}
+	var sum map[string]any
+	if s := c.send("POST", "/api/members/import/apply", `{"token":"`+p.Token+`"}`, &sum); s != 200 || sum["added"] != 1.0 {
+		t.Errorf("반영 = %d %v", s, sum)
+	}
+
+	var e ErrorBody
+	if s := c.send("POST", "/api/members/import/preview", `{"text":"  "}`, &e); s != 400 {
+		t.Errorf("빈 붙여넣기 = %d", s)
+	}
+	// DRM 파일을 올리면 붙여넣기를 안내
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	fw, _ := mw.CreateFormFile("file", "명단.xlsx")
+	fw.Write([]byte("<DRM>encrypted bytes"))
+	mw.Close()
+	if s := c.do("POST", "/api/members/import/preview", &body, mw.FormDataContentType(), &e); s != 400 || e.Error.Code != "encrypted_file" {
+		t.Errorf("DRM 파일 = %d %+v", s, e)
+	}
+}

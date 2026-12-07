@@ -3,6 +3,7 @@ package httpapi
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"path"
@@ -151,22 +152,47 @@ func (h *handlers) memberExport(w http.ResponseWriter, r *http.Request) {
 // MaxImportSize는 명단 엑셀 파일의 최대 크기다.
 const MaxImportSize = 5 << 20
 
-// importPreview는 엑셀을 읽어 지금 명단과 비교한 결과를 돌려준다. 아직 반영하지 않는다.
+// importPreview는 명단을 읽어 지금 명단과 비교한 결과를 돌려준다. 아직 반영하지 않는다.
+//   - multipart의 file: .xlsx 파일
+//   - JSON {"text": "..."}: 엑셀에서 복사해 붙여넣은 표(사내 DRM 파일은 서버가 열 수 없어서)
 func (h *handlers) importPreview(w http.ResponseWriter, r *http.Request) {
-	r.Body = http.MaxBytesReader(w, r.Body, MaxImportSize+64<<10)
-	file, hdr, err := r.FormFile("file")
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "bad_request", "엑셀 파일을 골라 주세요(5MB까지)")
-		return
+	var (
+		sheet    members.Sheet
+		fileName string
+		err      error
+	)
+	if strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+		var body struct {
+			Text string `json:"text"`
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, 2<<20)
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || strings.TrimSpace(body.Text) == "" {
+			writeError(w, http.StatusBadRequest, "bad_request", "붙여넣은 내용이 없어요")
+			return
+		}
+		fileName = members.PastedSheetName
+		sheet, err = members.ReadText(body.Text)
+	} else {
+		r.Body = http.MaxBytesReader(w, r.Body, MaxImportSize+64<<10)
+		file, hdr, ferr := r.FormFile("file")
+		if ferr != nil {
+			writeError(w, http.StatusBadRequest, "bad_request", "엑셀 파일을 골라 주세요(5MB까지)")
+			return
+		}
+		defer file.Close()
+		if ext := strings.ToLower(path.Ext(hdr.Filename)); ext == ".xls" || ext == ".csv" {
+			writeError(w, http.StatusBadRequest, "unsupported_file", "엑셀에서 '다른 이름으로 저장' → 'Excel 통합 문서(*.xlsx)'로 저장하거나, 표를 복사해 '붙여넣기'로 넣어 주세요")
+			return
+		}
+		fileName = hdr.Filename
+		sheet, err = members.ReadXLSX(file)
 	}
-	defer file.Close()
-	if ext := strings.ToLower(path.Ext(hdr.Filename)); ext == ".xls" || ext == ".csv" {
-		writeError(w, http.StatusBadRequest, "unsupported_file", "엑셀에서 '다른 이름으로 저장' → 'Excel 통합 문서(*.xlsx)'로 저장해서 올려 주세요")
-		return
-	}
-	sheet, err := members.ReadXLSX(file)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "bad_file", err.Error())
+		code := "bad_file"
+		if errors.Is(err, members.ErrEncrypted) {
+			code = "encrypted_file"
+		}
+		writeError(w, http.StatusBadRequest, code, err.Error())
 		return
 	}
 	plan, err := h.Members.PlanFromDB(r.Context(), sheet)
@@ -174,8 +200,8 @@ func (h *handlers) importPreview(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 		return
 	}
-	token := h.imports.put(sheet, plan.Fingerprint(), hdr.Filename)
-	writeJSON(w, http.StatusOK, map[string]any{"token": token, "fileName": hdr.Filename, "plan": plan})
+	token := h.imports.put(sheet, plan.Fingerprint(), fileName)
+	writeJSON(w, http.StatusOK, map[string]any{"token": token, "fileName": fileName, "plan": plan})
 }
 
 // importApply는 미리보기 토큰의 내용을 반영한다. 그 사이에 명단이 바뀌었으면 409.

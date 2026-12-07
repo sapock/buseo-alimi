@@ -28,6 +28,7 @@ type Plan struct {
 	SheetName      string   `json:"sheetName"`
 	HasGroup       bool     `json:"hasGroup"`
 	IgnoredColumns []string `json:"ignoredColumns"`
+	AssumedOrder   bool     `json:"assumedOrder"`
 }
 
 // Empty는 반영할 것이 하나도 없는지 알려 준다.
@@ -53,6 +54,7 @@ func MakePlan(current []Member, sheet Sheet) Plan {
 		Add: []Member{}, Change: []Change{}, Deactivate: []Member{},
 		Errors:    append([]RowError{}, sheet.Errors...),
 		SheetName: sheet.SheetName, HasGroup: sheet.HasGroup, IgnoredColumns: sheet.IgnoredColumns,
+		AssumedOrder: sheet.AssumedOrder,
 	}
 	byID := map[string]Member{}
 	for _, m := range current {

@@ -109,6 +109,8 @@ export interface ImportPlan {
   sheetName: string;
   hasGroup: boolean;
   ignoredColumns: string[];
+  /** 머리글 없이 붙여넣어 앞의 세 열을 이름·ID·IP로 본 경우 */
+  assumedOrder: boolean;
 }
 
 export interface ImportPreview {

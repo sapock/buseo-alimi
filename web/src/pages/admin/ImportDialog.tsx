@@ -19,14 +19,28 @@ export function ImportDialog({ activeCount, onClose }: { activeCount: number; on
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
+  // 파일(File) 또는 엑셀에서 복사해 붙여넣은 글자(string)를 보내 미리보기를 받는다.
   const upload = useMutation({
-    mutationFn: (file: File) => {
+    mutationFn: (input: File | string) => {
+      if (typeof input === "string") {
+        return send<ImportPreview>("POST", "/api/members/import/preview", { text: input });
+      }
       const fd = new FormData();
-      fd.append("file", file);
+      fd.append("file", input);
       return api<ImportPreview>("/api/members/import/preview", { method: "POST", body: fd });
     },
     onSuccess: setPreview,
   });
+
+  // 사내 DRM 파일은 서버가 열 수 없어서, 엑셀에서 표를 복사해 붙여넣는 것을 기본으로 한다.
+  const onPaste = (e: React.ClipboardEvent) => {
+    const text = e.clipboardData.getData("text/plain");
+    e.preventDefault();
+    if (!text.trim()) return;
+    setPreview(null);
+    apply.reset();
+    upload.mutate(text);
+  };
   const apply = useMutation({
     mutationFn: (token: string) => send<ImportResult>("POST", "/api/members/import/apply", { token }),
     onSuccess: (r) => {
@@ -82,21 +96,38 @@ export function ImportDialog({ activeCount, onClose }: { activeCount: number; on
           </div>
         ) : !p ? (
           <div className="space-y-4 text-sm">
-            <p className="text-slate-600">
-              첫 줄(머리글)에 <b>이름</b>, <b>ID</b>, <b>IP</b> 열이 있는 .xlsx 파일을 골라 주세요. 열 순서는
-              상관없어요. 올리면 <b>지금 명단과 비교한 결과를 먼저 보여 주고</b>, '반영하기'를 눌러야
-              바뀌어요.
-            </p>
-            <ul className="list-disc space-y-1 pl-5 text-slate-600">
+            <ol className="list-decimal space-y-1 pl-5 text-slate-700">
+              <li>엑셀에서 명단 파일을 열어요.</li>
               <li>
-                파일에 없는 부서원은 지우지 않고 <b>비활성</b>으로 바꿔요(지난 글 기록은 남아요).
+                <b>이름·ID·IP</b> 머리글 줄부터 마지막 사람까지 선택하고 <b>Ctrl+C</b>
               </li>
-              <li>관리자 지정과 그룹은 파일로 바뀌지 않아요(그룹 열이 있으면 그룹은 반영).</li>
+              <li>
+                아래 칸을 누르고 <b>Ctrl+V</b>
+              </li>
+            </ol>
+            <textarea
+              className="h-28 w-full resize-none rounded-lg border-2 border-dashed border-blue-300 bg-blue-50/40 p-3 text-center text-slate-500 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none"
+              placeholder={upload.isPending ? "읽는 중…" : "여기를 누르고 Ctrl+V"}
+              value=""
+              onChange={() => {}}
+              onPaste={onPaste}
+              aria-label="엑셀에서 복사한 표 붙여넣기"
+              autoFocus
+            />
+            <ul className="list-disc space-y-1 pl-5 text-slate-600">
+              <li>머리글이 있으면 열 순서는 상관없어요. 머리글 없이 복사하면 이름·ID·IP 순서로 읽어요.</li>
+              <li>
+                넣으면 <b>지금 명단과 비교한 결과를 먼저 보여 주고</b>, '반영하기'를 눌러야 바뀌어요.
+              </li>
+              <li>
+                명단에 없는 부서원은 지우지 않고 <b>비활성</b>으로 바꿔요. 관리자 지정과 그룹은 그대로예요.
+              </li>
               <li>IP가 없는 사람은 비워 두면 돼요 — ID를 입력해 들어와요.</li>
             </ul>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button variant="primary" onClick={() => fileRef.current?.click()} disabled={upload.isPending}>
-                {upload.isPending ? "읽는 중…" : "파일 고르기"}
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-slate-100 pt-3 text-slate-600">
+              <span>보안(DRM)이 걸리지 않은 .xlsx 파일이면</span>
+              <Button onClick={() => fileRef.current?.click()} disabled={upload.isPending}>
+                파일 고르기
               </Button>
               <a
                 href="/api/members/template.xlsx"
@@ -111,7 +142,14 @@ export function ImportDialog({ activeCount, onClose }: { activeCount: number; on
         ) : (
           <div className="space-y-4 text-sm">
             <p className="text-slate-600">
-              <b>{preview.fileName}</b> (시트 '{p.sheetName}')을 지금 명단과 비교했어요.
+              {p.sheetName === preview.fileName ? (
+                <b>붙여넣은 표</b>
+              ) : (
+                <>
+                  <b>{preview.fileName}</b> (시트 '{p.sheetName}')
+                </>
+              )}
+              을 지금 명단과 비교했어요.
             </p>
             <div className="flex flex-wrap gap-2">
               <Chip tone="green" label="추가" n={p.add.length} />
@@ -120,6 +158,12 @@ export function ImportDialog({ activeCount, onClose }: { activeCount: number; on
               <Chip tone="slate" label="그대로" n={p.unchanged} />
               <Chip tone="red" label="오류(건너뜀)" n={p.errors.length} />
             </div>
+            {p.assumedOrder && (
+              <p className="rounded-md bg-slate-50 p-2 text-slate-600">
+                머리글(이름·ID·IP)이 없어 <b>첫 열 = 이름, 둘째 = ID, 셋째 = IP</b>로 읽었어요. 아래 목록이
+                맞는지 확인해 주세요.
+              </p>
+            )}
             {p.ignoredColumns.length > 0 && (
               <p className="text-slate-500">읽지 않은 열: {p.ignoredColumns.join(", ")}</p>
             )}
@@ -184,8 +228,15 @@ export function ImportDialog({ activeCount, onClose }: { activeCount: number; on
 
             {apply.error && <p className="text-red-700">{err(apply.error)}</p>}
             <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-3">
-              <Button onClick={() => fileRef.current?.click()} disabled={upload.isPending || apply.isPending}>
-                다른 파일
+              <Button
+                onClick={() => {
+                  setPreview(null);
+                  upload.reset();
+                  apply.reset();
+                }}
+                disabled={apply.isPending}
+              >
+                다시 넣기
               </Button>
               <Button
                 variant="primary"

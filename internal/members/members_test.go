@@ -191,8 +191,11 @@ func TestReadXLSXNoHeader(t *testing.T) {
 	if !errors.Is(err, ErrNoHeader) {
 		t.Errorf("err = %v", err)
 	}
-	if _, err := ReadXLSX(strings.NewReader("이름,ID,IP\n")); err == nil || !strings.Contains(err.Error(), ".xlsx") {
-		t.Errorf("엑셀이 아닌 파일 = %v", err)
+	// 사내 DRM·암호 파일은 zip(PK)이 아니다 → 붙여넣기 안내
+	for _, data := range []string{"이름,ID,IP\n", "\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", "<DRMONE>\x00\x01"} {
+		if _, err := ReadXLSX(strings.NewReader(data)); !errors.Is(err, ErrEncrypted) {
+			t.Errorf("%q = %v, want ErrEncrypted", data[:4], err)
+		}
 	}
 }
 
@@ -295,5 +298,32 @@ func TestPlanAndApply(t *testing.T) {
 	}
 	if p.Fingerprint() == p2.Fingerprint() {
 		t.Error("명단이 바뀌면 지문도 달라야 함")
+	}
+}
+
+func TestReadText(t *testing.T) {
+	// 엑셀에서 머리글까지 복사: 탭으로 나뉘고 줄 끝은 \r\n. 칸 안의 줄바꿈은 따옴표로 감싸져 온다.
+	sheet, err := ReadText("\ufeffIP\t이름\tID\t비고\r\n10.0.0.1\t홍길동\thong\t\"두 줄\r\n메모\"\r\n\r\n10.0.0.2\t김철수\tkim\t\r\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sheet.Rows) != 2 || sheet.Rows[0].ID != "hong" || sheet.Rows[1].IP != "10.0.0.2" || sheet.AssumedOrder {
+		t.Fatalf("머리글 있음 = %+v", sheet)
+	}
+	if sheet.SheetName != PastedSheetName || strings.Join(sheet.IgnoredColumns, ",") != "비고" {
+		t.Errorf("시트 정보 = %+v", sheet)
+	}
+
+	// 머리글 없이 데이터만 복사 → 이름·ID·IP 순서로 봄
+	sheet, err = ReadText("홍길동\thong\t10.0.0.1\n김\t\t10.0.0.2\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !sheet.AssumedOrder || len(sheet.Rows) != 1 || len(sheet.Errors) != 1 || sheet.Errors[0].Line != 2 {
+		t.Fatalf("머리글 없음 = %+v", sheet)
+	}
+
+	if _, err := ReadText("홍길동\thong\n"); err == nil || !strings.Contains(err.Error(), "세 칸") {
+		t.Errorf("두 칸만 = %v", err)
 	}
 }

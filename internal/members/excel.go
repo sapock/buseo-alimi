@@ -2,6 +2,7 @@ package members
 
 import (
 	"bytes"
+	"encoding/csv"
 	"errors"
 	"fmt"
 	"io"
@@ -48,6 +49,8 @@ type Sheet struct {
 	Errors         []RowError `json:"errors"`
 	HasGroup       bool       `json:"hasGroup"`       // '그룹' 열이 있으면 그룹도 반영한다
 	IgnoredColumns []string   `json:"ignoredColumns"` // 알 수 없어 읽지 않은 열
+	// AssumedOrder는 머리글 없이 붙여넣어 앞의 세 열을 이름·ID·IP로 본 경우다.
+	AssumedOrder bool `json:"assumedOrder"`
 }
 
 // MaxRows는 한 번에 읽는 최대 줄 수다(부서 명단이라 넉넉하다).
@@ -56,12 +59,23 @@ const MaxRows = 2000
 // ErrNoHeader는 머리글을 찾지 못했을 때다.
 var ErrNoHeader = errors.New("'이름', 'ID', 'IP' 머리글이 있는 시트를 찾지 못했어요. 빈 양식을 내려받아 그 모양대로 채워 주세요")
 
+// ErrEncrypted는 보안 프로그램(DRM)이나 암호로 잠긴 파일일 때다.
+var ErrEncrypted = errors.New("보안 프로그램(DRM)이나 암호로 잠긴 파일이라 열 수 없어요. 엑셀에서 파일을 열고 표를 복사(Ctrl+C)한 뒤 '붙여넣기'로 넣어 주세요")
+
 // ReadXLSX는 .xlsx 파일에서 명단을 읽는다. 시트 앞쪽 10줄 안에서 머리글을 찾고,
 // 머리글이 있는 첫 시트를 쓴다. 열 순서는 상관없다.
 func ReadXLSX(r io.Reader) (Sheet, error) {
-	f, err := excelize.OpenReader(r)
+	data, err := io.ReadAll(io.LimitReader(r, 64<<20))
 	if err != nil {
-		return Sheet{}, fmt.Errorf("엑셀(.xlsx) 파일을 열 수 없어요. 암호가 걸려 있거나 예전 형식(.xls)이면 .xlsx로 다시 저장해 주세요: %w", err)
+		return Sheet{}, err
+	}
+	// .xlsx는 zip(PK…)이다. 사내 DRM 파일은 앞부분이 다르고, 암호 건 엑셀·예전 .xls는 OLE(D0 CF 11 E0)다.
+	if !bytes.HasPrefix(data, []byte("PK")) {
+		return Sheet{}, ErrEncrypted
+	}
+	f, err := excelize.OpenReader(bytes.NewReader(data))
+	if err != nil {
+		return Sheet{}, fmt.Errorf("엑셀(.xlsx) 파일을 열 수 없어요. 엑셀에서 표를 복사해 '붙여넣기'로 넣어 보세요: %w", err)
 	}
 	defer f.Close()
 
@@ -70,30 +84,79 @@ func ReadXLSX(r io.Reader) (Sheet, error) {
 		if err != nil {
 			return Sheet{}, fmt.Errorf("시트 %q 읽기: %w", name, err)
 		}
-		for h := 0; h < len(rows) && h < 10; h++ {
-			cols := map[string]int{}
-			var ignored []string
-			for i, cell := range rows[h] {
-				key := headerKey(cell)
-				if key == "" {
-					if strings.TrimSpace(cell) != "" {
-						ignored = append(ignored, strings.TrimSpace(cell))
-					}
-					continue
-				}
-				if _, dup := cols[key]; !dup {
-					cols[key] = i
-				}
-			}
-			_, okName := cols["name"]
-			_, okID := cols["id"]
-			_, okIP := cols["ip"]
-			if okName && okID && okIP {
-				return parseRows(name, rows[h+1:], h+2, cols, ignored)
-			}
+		if h, cols, ignored, ok := findHeader(rows); ok {
+			return parseRows(name, rows[h+1:], h+2, cols, ignored)
 		}
 	}
 	return Sheet{}, ErrNoHeader
+}
+
+// PastedSheetName은 붙여넣은 표의 '시트 이름'이다.
+const PastedSheetName = "붙여넣은 표"
+
+// ReadText는 엑셀에서 복사해 붙여넣은 표(탭으로 나뉜 글자)를 읽는다.
+// 머리글(이름·ID·IP)이 있으면 그것으로 열을 찾고, 없으면 앞의 세 열을 이름·ID·IP 순서로 본다.
+func ReadText(text string) (Sheet, error) {
+	cr := csv.NewReader(strings.NewReader(strings.TrimPrefix(text, "\ufeff")))
+	cr.Comma = '\t'
+	cr.FieldsPerRecord = -1
+	cr.LazyQuotes = true
+	rows, err := cr.ReadAll()
+	if err != nil {
+		return Sheet{}, fmt.Errorf("붙여넣은 내용을 읽지 못했어요: %w", err)
+	}
+	if h, cols, ignored, ok := findHeader(rows); ok {
+		return parseRows(PastedSheetName, rows[h+1:], h+2, cols, ignored)
+	}
+	for _, r := range rows {
+		if nonEmpty(r) == 0 {
+			continue
+		}
+		if len(r) < 3 {
+			return Sheet{}, errors.New("이름·ID·IP 세 칸을 함께 복사해 주세요(머리글 줄을 포함하면 열 순서는 상관없어요)")
+		}
+		break
+	}
+	s, err := parseRows(PastedSheetName, rows, 1, map[string]int{"name": 0, "id": 1, "ip": 2}, nil)
+	s.AssumedOrder = true
+	return s, err
+}
+
+func nonEmpty(r []string) int {
+	n := 0
+	for _, c := range r {
+		if strings.TrimSpace(c) != "" {
+			n++
+		}
+	}
+	return n
+}
+
+// findHeader는 앞쪽 10줄에서 이름·ID·IP 머리글이 있는 줄을 찾는다.
+func findHeader(rows [][]string) (idx int, cols map[string]int, ignored []string, ok bool) {
+	for h := 0; h < len(rows) && h < 10; h++ {
+		cols = map[string]int{}
+		ignored = nil
+		for i, cell := range rows[h] {
+			key := headerKey(cell)
+			if key == "" {
+				if strings.TrimSpace(cell) != "" {
+					ignored = append(ignored, strings.TrimSpace(cell))
+				}
+				continue
+			}
+			if _, dup := cols[key]; !dup {
+				cols[key] = i
+			}
+		}
+		_, okName := cols["name"]
+		_, okID := cols["id"]
+		_, okIP := cols["ip"]
+		if okName && okID && okIP {
+			return h, cols, ignored, true
+		}
+	}
+	return 0, nil, nil, false
 }
 
 func parseRows(sheet string, rows [][]string, firstLine int, cols map[string]int, ignored []string) (Sheet, error) {
