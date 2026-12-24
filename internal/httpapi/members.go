@@ -204,6 +204,54 @@ func (h *handlers) importPreview(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"token": token, "fileName": fileName, "plan": plan})
 }
 
+// importStage는 이 PC의 엑셀에서 읽은 명단(alimi.exe excel)을 받아 둔다. 반영하지 않고,
+// 관리자가 브라우저에서 미리보기(importPreviewToken)를 확인한 뒤 반영(importApply)해야 바뀐다.
+// 엑셀 도우미는 쿠키가 없어 관리자로 확인되지 않을 수 있으므로 로그인을 요구하지 않는다
+// (받아 두기만 하고, 들고 있는 수와 크기를 제한한다).
+func (h *handlers) importStage(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Text   string `json:"text"`
+		Source string `json:"source"` // 예: 명단.xlsx › Sheet1
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || strings.TrimSpace(body.Text) == "" {
+		writeError(w, http.StatusBadRequest, "bad_request", "보낸 명단이 비어 있어요")
+		return
+	}
+	sheet, err := members.ReadText(body.Text)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "bad_file", err.Error())
+		return
+	}
+	name := strings.TrimSpace(body.Source)
+	if name == "" {
+		name = "엑셀"
+	}
+	sheet.SheetName = truncate(name, 200)
+	token := h.imports.put(sheet, "", sheet.SheetName)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"token": token, "rows": len(sheet.Rows), "errors": len(sheet.Errors),
+		"path": "/admin/members?import=" + token,
+	})
+}
+
+// importPreviewToken은 받아 둔 명단(stage)을 지금 명단과 비교해 보여 준다.
+func (h *handlers) importPreviewToken(w http.ResponseWriter, r *http.Request) {
+	token := chi.URLParam(r, "token")
+	entry, ok := h.imports.peek(token)
+	if !ok {
+		writeError(w, http.StatusGone, "preview_expired", "받아 둔 명단이 없거나 만료됐어요(15분). 엑셀에서 다시 보내 주세요")
+		return
+	}
+	plan, err := h.Members.PlanFromDB(r.Context(), entry.sheet)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	h.imports.setFingerprint(token, plan.Fingerprint())
+	writeJSON(w, http.StatusOK, map[string]any{"token": token, "fileName": entry.fileName, "plan": plan})
+}
+
 // importApply는 미리보기 토큰의 내용을 반영한다. 그 사이에 명단이 바뀌었으면 409.
 func (h *handlers) importApply(w http.ResponseWriter, r *http.Request) {
 	var body struct {
@@ -221,6 +269,10 @@ func (h *handlers) importApply(w http.ResponseWriter, r *http.Request) {
 	plan, err := h.Members.PlanFromDB(ctx, entry.sheet)
 	if err != nil {
 		internalError(w, err)
+		return
+	}
+	if entry.fingerprint == "" {
+		writeError(w, http.StatusConflict, "not_previewed", "미리보기를 먼저 확인해 주세요")
 		return
 	}
 	if plan.Fingerprint() != entry.fingerprint {
@@ -268,13 +320,43 @@ func (c *importCache) put(sheet members.Sheet, fp, fileName string) string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	now := time.Now()
+	var oldest string
 	for k, e := range c.m {
 		if now.After(e.expires) {
 			delete(c.m, k)
+		} else if oldest == "" || e.expires.Before(c.m[oldest].expires) {
+			oldest = k
 		}
+	}
+	if len(c.m) >= maxImportEntries {
+		delete(c.m, oldest)
 	}
 	c.m[token] = importEntry{sheet: sheet, fingerprint: fp, fileName: fileName, expires: now.Add(importTTL)}
 	return token
+}
+
+// maxImportEntries는 한 번에 들고 있는 미리보기 수다(누구나 보낼 수 있는 stage 때문에 제한한다).
+const maxImportEntries = 20
+
+// peek은 토큰의 내용을 꺼내 보되 지우지 않는다.
+func (c *importCache) peek(token string) (importEntry, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	e, ok := c.m[token]
+	if !ok || time.Now().After(e.expires) {
+		return importEntry{}, false
+	}
+	return e, true
+}
+
+// setFingerprint는 관리자가 미리보기를 본 시점의 반영 내용 요약을 적어 둔다.
+func (c *importCache) setFingerprint(token, fp string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if e, ok := c.m[token]; ok {
+		e.fingerprint = fp
+		c.m[token] = e
+	}
 }
 
 func (c *importCache) take(token string) (importEntry, bool) {

@@ -44,6 +44,7 @@ const usage = `부서 알리미 %s
   restart    서비스 다시 시작 (설정을 고친 뒤)
   status     서비스 상태
   backup     DB 사본 만들기
+  excel      이 PC의 엑셀에 열린 명단을 읽어 알리미로 보내기 (DRM 파일용)
   version    버전 보기
 
 공통 옵션:
@@ -57,6 +58,7 @@ run 옵션:
   alimi run --dev
   alimi install
   alimi backup --out D:\백업\alimi.db
+  alimi excel --server http://10.1.2.3:8070
 `
 
 func main() {
@@ -80,6 +82,18 @@ func main() {
 		err = cmdStatus(args)
 	case "backup":
 		err = cmdBackup(args)
+	case "excel":
+		err = cmdExcel(args, os.Stdin, os.Stdout)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "오류:", err)
+		}
+		// 바로가기·bat로 띄운 창이 바로 닫히지 않게 기다린다.
+		fmt.Print("\n창을 닫으려면 Enter를 누르세요…")
+		fmt.Scanln()
+		if err != nil {
+			os.Exit(1)
+		}
+		return
 	case "version", "--version", "-v":
 		fmt.Println(buildinfo.String())
 	case "help", "--help", "-h":

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { useSearchParams } from "react-router";
 
 import { api, ApiError, send, type Member, type MemberInput } from "../../api/client";
 import { Button, Card, inputClass } from "../../components/ui";
@@ -16,7 +17,10 @@ export function MembersPage() {
   const { data: me } = useMe();
   const [showInactive, setShowInactive] = useState(false);
   const [query, setQuery] = useState("");
-  const [importing, setImporting] = useState(false);
+  // alimi.exe excel 이 연 주소(/admin/members?import=토큰)면 미리보기를 바로 띄운다.
+  const [params, setParams] = useSearchParams();
+  const stagedToken = params.get("import") ?? undefined;
+  const [importing, setImporting] = useState(!!stagedToken);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
 
@@ -173,7 +177,16 @@ export function MembersPage() {
         )}
       </Card>
 
-      {importing && <ImportDialog activeCount={activeCount} onClose={() => setImporting(false)} />}
+      {importing && (
+        <ImportDialog
+          activeCount={activeCount}
+          stagedToken={stagedToken}
+          onClose={() => {
+            setImporting(false);
+            if (stagedToken) setParams({}, { replace: true });
+          }}
+        />
+      )}
     </div>
   );
 }

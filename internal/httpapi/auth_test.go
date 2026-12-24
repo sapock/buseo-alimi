@@ -377,3 +377,52 @@ func TestImportPaste(t *testing.T) {
 		t.Errorf("DRM 파일 = %d %+v", s, e)
 	}
 }
+
+func TestImportStageFromExcelHelper(t *testing.T) {
+	env := newTestEnv(t, true)
+	admin := newClient(t, env) // 빈 명단 → 첫 설정 관리자
+	admin.send("POST", "/api/members", `{"id":"boss","name":"부장","isAdmin":true}`, nil)
+	admin.as = "boss"
+
+	// 엑셀 도우미: 쿠키·관리자 확인 없이 보낸다(대신 X-Alimi 헤더는 붙인다).
+	helper := newClient(t, env)
+	var st struct {
+		Token string `json:"token"`
+		Rows  int    `json:"rows"`
+		Path  string `json:"path"`
+	}
+	text := `{"text":"이름\tID\tIP\r\n부장\tboss\t\r\n홍길동\thong\t10.0.0.1\r\n","source":"명단.xlsx › Sheet1"}`
+	if s := helper.send("POST", "/api/members/import/stage", text, &st); s != 200 || st.Rows != 2 || st.Path != "/admin/members?import="+st.Token {
+		t.Fatalf("stage = %d %+v", s, st)
+	}
+	// 받아 두기만 했으니 미리보기 없이 반영하면 안 된다.
+	if s := admin.send("POST", "/api/members/import/apply", `{"token":"`+st.Token+`"}`, nil); s != 409 {
+		t.Errorf("미리보기 전 반영 = %d, want 409", s)
+	}
+	helper2 := newClient(t, env)
+	helper2.send("POST", "/api/members/import/stage", text, &st)
+	// 관리자가 아니면 미리보기를 볼 수 없다.
+	if s := helper.get("/api/members/import/preview/"+st.Token, nil); s != 401 {
+		t.Errorf("모르는 사람 미리보기 = %d, want 401", s)
+	}
+	var p struct {
+		FileName string `json:"fileName"`
+		Plan     struct {
+			Add []map[string]any `json:"add"`
+		} `json:"plan"`
+	}
+	if s := admin.get("/api/members/import/preview/"+st.Token, &p); s != 200 || len(p.Plan.Add) != 1 || p.FileName != "명단.xlsx › Sheet1" {
+		t.Fatalf("미리보기 = %d %+v", s, p)
+	}
+	var sum map[string]any
+	if s := admin.send("POST", "/api/members/import/apply", `{"token":"`+st.Token+`"}`, &sum); s != 200 || sum["added"] != 1.0 {
+		t.Errorf("반영 = %d %v", s, sum)
+	}
+	if s := admin.get("/api/members/import/preview/"+st.Token, nil); s != 410 {
+		t.Errorf("반영한 토큰 = %d, want 410", s)
+	}
+	var e ErrorBody
+	if s := helper.send("POST", "/api/members/import/stage", `{"text":"아무거나"}`, &e); s != 400 {
+		t.Errorf("잘못된 명단 = %d %+v", s, e)
+	}
+}

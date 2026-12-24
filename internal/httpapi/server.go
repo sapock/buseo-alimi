@@ -53,6 +53,8 @@ func New(d Deps) http.Handler {
 			g.Get("/me", h.me)
 			g.Post("/login", h.login)
 			g.Post("/logout", h.logout)
+			// 엑셀 도우미가 읽은 명단을 받아 두기만 한다(반영은 관리자가 미리보기 뒤에).
+			g.Post("/members/import/stage", h.importStage)
 
 			// 부서원(또는 첫 설정 중인 관리자)만
 			g.Group(func(m chi.Router) {
@@ -69,6 +71,7 @@ func New(d Deps) http.Handler {
 				a.Get("/members/export.xlsx", h.memberExport)
 				a.Post("/members/import/preview", h.importPreview)
 				a.Post("/members/import/apply", h.importApply)
+				a.Get("/members/import/preview/{token}", h.importPreviewToken)
 				a.Get("/admin/id-logins", h.idLogins)
 			})
 

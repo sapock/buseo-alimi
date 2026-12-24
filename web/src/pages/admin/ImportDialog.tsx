@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
 import { api, ApiError, send, type ImportPreview, type ImportResult, type Member } from "../../api/client";
@@ -7,11 +7,31 @@ import { Button } from "../../components/ui";
 const fieldLabel = { name: "이름", ip: "IP", group: "그룹", active: "다시 활성" } as const;
 
 /** 명단 엑셀 올리기: 파일 고르기 → 미리보기(추가·변경·비활성·오류) → 반영. */
-export function ImportDialog({ activeCount, onClose }: { activeCount: number; onClose: () => void }) {
+export function ImportDialog({
+  activeCount,
+  stagedToken,
+  onClose,
+}: {
+  activeCount: number;
+  /** 엑셀 도우미(alimi.exe excel)가 보내 둔 명단의 토큰. 있으면 바로 미리보기를 불러온다. */
+  stagedToken?: string;
+  onClose: () => void;
+}) {
   const qc = useQueryClient();
   const fileRef = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [result, setResult] = useState<ImportResult | null>(null);
+
+  const staged = useQuery({
+    queryKey: ["import-staged", stagedToken],
+    queryFn: () => api<ImportPreview>(`/api/members/import/preview/${encodeURIComponent(stagedToken!)}`),
+    enabled: !!stagedToken,
+    retry: false,
+    staleTime: Infinity,
+  });
+  useEffect(() => {
+    if (staged.data) setPreview(staged.data);
+  }, [staged.data]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -96,6 +116,10 @@ export function ImportDialog({ activeCount, onClose }: { activeCount: number; on
           </div>
         ) : !p ? (
           <div className="space-y-4 text-sm">
+            {stagedToken && staged.isPending && (
+              <p className="text-slate-600">엑셀에서 보낸 명단을 불러오는 중…</p>
+            )}
+            {staged.error && <p className="rounded-md bg-amber-50 p-2 text-amber-900">{err(staged.error)}</p>}
             <ol className="list-decimal space-y-1 pl-5 text-slate-700">
               <li>엑셀에서 명단 파일을 열어요.</li>
               <li>
@@ -124,6 +148,11 @@ export function ImportDialog({ activeCount, onClose }: { activeCount: number; on
               </li>
               <li>IP가 없는 사람은 비워 두면 돼요 — ID를 입력해 들어와요.</li>
             </ul>
+            <div className="rounded-md border border-slate-200 bg-slate-50 p-3 text-slate-700">
+              <b>보안(DRM) 때문에 붙여넣기가 안 되면</b> — 명단 파일을 엑셀에서 열어 둔 채로, 그 PC에서{" "}
+              <code className="rounded bg-white px-1">alimi.exe excel</code>을 실행하세요. 엑셀에서 직접 읽어
+              보내고, 이 미리보기 화면이 열려요.
+            </div>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-slate-100 pt-3 text-slate-600">
               <span>보안(DRM)이 걸리지 않은 .xlsx 파일이면</span>
               <Button onClick={() => fileRef.current?.click()} disabled={upload.isPending}>
@@ -143,7 +172,7 @@ export function ImportDialog({ activeCount, onClose }: { activeCount: number; on
           <div className="space-y-4 text-sm">
             <p className="text-slate-600">
               {p.sheetName === preview.fileName ? (
-                <b>붙여넣은 표</b>
+                <b>{preview.fileName}</b>
               ) : (
                 <>
                   <b>{preview.fileName}</b> (시트 '{p.sheetName}')
