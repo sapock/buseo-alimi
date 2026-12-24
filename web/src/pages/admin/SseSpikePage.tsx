@@ -1,7 +1,6 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 
-import { api, ApiError, type Health } from "../../api/client";
+import { api, ApiError } from "../../api/client";
 import { Card } from "../../components/ui";
 import { useEvents, type ServerEvent } from "../../hooks/useEvents";
 
@@ -23,7 +22,6 @@ export function SseSpikePage() {
   const [items, setItems] = useState<Received[]>([]);
   const [text, setText] = useState("");
   const [error, setError] = useState("");
-  const health = useQuery({ queryKey: ["health"], queryFn: () => api<Health>("/api/health") });
 
   const status = useEvents((ev: ServerEvent) => {
     if (ev.type !== "dev.broadcast") return;
@@ -48,14 +46,10 @@ export function SseSpikePage() {
     if (!text.trim()) return;
     setError("");
     try {
-      await api("/api/dev/broadcast", { method: "POST", body: JSON.stringify({ message: text.trim() }) });
+      await api("/api/test/broadcast", { method: "POST", body: JSON.stringify({ message: text.trim() }) });
       setText("");
     } catch (err) {
-      setError(
-        err instanceof ApiError && err.status === 404
-          ? "서버가 개발 모드가 아니에요. 'alimi run --dev'로 실행해 주세요."
-          : String(err),
-      );
+      setError(err instanceof ApiError ? err.message : String(err));
     }
   }
 
@@ -72,11 +66,6 @@ export function SseSpikePage() {
       <Card
         title={`연결: ${status === "open" ? "연결됨" : status === "connecting" ? "연결하는 중…" : "끊김"}`}
       >
-        {health.data && !health.data.dev && (
-          <p className="mb-3 rounded-md bg-amber-50 p-2 text-sm text-amber-800">
-            서버가 개발 모드가 아니라 메시지를 보낼 수 없어요. <code>alimi run --dev</code>로 실행해 주세요.
-          </p>
-        )}
         <form onSubmit={send} className="flex gap-2">
           <input
             value={text}

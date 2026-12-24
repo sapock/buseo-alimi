@@ -186,7 +186,8 @@ func TestDevRoutesOnlyInDevMode(t *testing.T) {
 }
 
 func TestDevBroadcastReachesSSE(t *testing.T) {
-	srv := newTestServer(t, true)
+	// 설치한 서비스(개발 모드 아님)에서도 실시간 시험을 할 수 있어야 한다.
+	srv := newTestServer(t, false)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
@@ -213,7 +214,7 @@ func TestDevBroadcastReachesSSE(t *testing.T) {
 	}()
 	waitFor(t, lines, `"hello"`)
 
-	r2, err := postJSON(srv.URL+"/api/dev/broadcast", `{"message":"안녕"}`)
+	r2, err := postJSON(srv.URL+"/api/test/broadcast", `{"message":"안녕"}`)
 	if err != nil {
 		t.Fatal(err)
 	}
