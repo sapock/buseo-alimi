@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 
-import { api, ApiError, type Health } from "../api/client";
-import { Card } from "../components/Layout";
-import { useEvents, type ServerEvent } from "../hooks/useEvents";
+import { api, ApiError, type Health } from "../../api/client";
+import { Card } from "../../components/ui";
+import { useEvents, type ServerEvent } from "../../hooks/useEvents";
 
 interface Received {
   key: number;
