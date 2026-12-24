@@ -52,7 +52,9 @@ SQLite 드라이버가 CGO 없는 `modernc.org/sqlite`라서 Linux·macOS에서�
 
 ### 실행 파일 받기
 
-- **PR·브랜치마다**: GitHub Actions의 CI 실행 결과 → Artifacts → `alimi-windows` (14일 보관)
+- **버튼으로 만들기 (사내망에서 받을 때)**: GitHub → Actions → **실행 파일 만들기** → **Run workflow** → 만들 브랜치 확인 → **Run workflow**.
+  3~4분 뒤 https://github.com/sapock/buseo-alimi/releases/tag/build-latest 에서 `alimi.exe`(막히면 `alimi-windows.zip`)를 받아요. 로그인 없이 받을 수 있고, 만들 때마다 같은 자리를 덮어써요.
+- **PR·브랜치마다**: GitHub Actions의 CI 실행 결과 → Artifacts → `alimi-windows` (14일 보관, GitHub 로그인 필요·사내망에서 막힐 수 있음)
 - **정식 버전**: `git tag v0.1.0 && git push origin v0.1.0` → Releases에 `alimi.exe`가 올라가요
 
 ## 공유PC에 설치하기
