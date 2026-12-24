@@ -58,7 +58,12 @@ jobs:
           echo "SHA=$SHA" >> "$GITHUB_ENV"
           VERSION="${{ inputs.ref }}@$SHA" TARGETS="windows/amd64" scripts/build.sh
           # 회사 보안 프로그램이 .exe 내려받기를 막는 경우를 위해 zip도 함께 둔다.
-          (cd dist && zip -q alimi-windows.zip alimi.exe SHA256SUMS.txt)
+          # 엑셀 도우미 실행용 bat(scripts/*.bat)도 함께 넣는다. 메모장·cmd가 읽도록 줄 끝은 CRLF로.
+          for f in scripts/*.bat; do
+            [ -e "$f" ] || continue
+            sed 's/\r$//; s/$/\r/' "$f" > "dist/$(basename "$f")"
+          done
+          (cd dist && zip -q alimi-windows.zip alimi.exe SHA256SUMS.txt *.bat 2>/dev/null || zip -q alimi-windows.zip alimi.exe SHA256SUMS.txt)
 
       - name: Releases에 올리기 (build-latest 덮어쓰기)
         env:
@@ -72,7 +77,7 @@ jobs:
           시험용 실행 파일이에요. **${NOW}** (서울)에 \`${{ inputs.ref }}\` 브랜치의 \`${SHA}\`로 만들었어요.
 
           - \`alimi.exe\`: 바로 받기
-          - \`alimi-windows.zip\`: .exe 내려받기가 막히면 이것을 받아 압축을 풀어요
+          - \`alimi-windows.zip\`: .exe 내려받기가 막히면 이것을 받아 압축을 풀어요. \`엑셀명단보내기.bat\`(엑셀에 열어 둔 명단 보내기)도 들어 있어요
 
           받은 뒤 '설치 확인' 화면의 버전이 \`${{ inputs.ref }}@${SHA}\`인지 확인하세요.
           NOTES
