@@ -24,6 +24,7 @@ export function PasteSpikePage() {
   const [includeRaw, setIncludeRaw] = useState(false);
   const [tab, setTab] = useState<"result" | "raw">("result");
   const [copied, setCopied] = useState(false);
+  const [imgStatus, setImgStatus] = useState<{ ok: number; broken: number } | null>(null);
   const lastPaste = useRef<{ clipboard: ClipboardInfo; rawHtml: string } | null>(null);
 
   const editor = useEditor({
@@ -52,10 +53,12 @@ export function PasteSpikePage() {
           },
         };
 
-        // HTML 없이 이미지 파일만 있으면(캡처 도구 등) 미리보기용 blob 주소로 넣는다.
+        // 이미지 파일이 있고 HTML이 없거나 이미지 태그뿐이면(캡처 도구, 메일 이미지 '이미지 복사')
+        // 파일로 넣는다. HTML의 주소(사내 메일 서버 등)는 로그인 없이는 안 열릴 수 있어서다.
+        // 엑셀·워드는 표와 함께 그림(png)도 넣으므로, 글자가 있는 HTML이면 HTML을 쓴다.
         // 실제 기능에서는 이 자리에서 서버로 올리고 받은 주소를 넣는다.
         const images = Array.from(cd.files).filter((f) => f.type.startsWith("image/"));
-        if (!html && images.length > 0) {
+        if (images.length > 0 && (!html || onlyImages(html))) {
           const { schema } = view.state;
           const nodes = images.map((f) =>
             schema.nodes.image!.create({ src: URL.createObjectURL(f), alt: f.name }),
@@ -75,6 +78,15 @@ export function PasteSpikePage() {
 
   function capture() {
     if (!editor || !lastPaste.current) return;
+    setImgStatus(null);
+    // 편집기 안의 이미지가 실제로 보이는지(주소가 열리는지) 잠시 뒤에 잰다.
+    setTimeout(() => {
+      const imgs = Array.from(
+        editor.view.dom.querySelectorAll<HTMLImageElement>("img:not(.ProseMirror-separator)"),
+      );
+      const ok = imgs.filter((i) => i.complete && i.naturalWidth > 0).length;
+      setImgStatus({ ok, broken: imgs.length - ok });
+    }, 2000);
     const resultHtml = editor.getHTML();
     const { clipboard, rawHtml } = lastPaste.current;
     setResult({
@@ -88,6 +100,15 @@ export function PasteSpikePage() {
   }
 
   const lines = result ? verdicts(result.clipboard, result.source, result.result) : [];
+  if (result) {
+    const f = result.clipboard.files;
+    lines.unshift(
+      `클립보드 파일: ${f.length ? f.map((x) => `${x.type || "?"} ${x.size}B`).join(", ") : "없음"}`,
+      imgStatus
+        ? `편집기 이미지 표시: 보임 ${imgStatus.ok}개, 깨짐 ${imgStatus.broken}개`
+        : "편집기 이미지 표시: 확인 중…",
+    );
+  }
 
   function report() {
     if (!result) return null;
@@ -244,6 +265,12 @@ export function PasteSpikePage() {
       )}
     </div>
   );
+}
+
+/** HTML에 글자는 없고 이미지만 있는지(브라우저 '이미지 복사'가 넣는 모양). */
+function onlyImages(html: string) {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  return doc.body.textContent?.trim() === "" && doc.body.querySelector("img") !== null;
 }
 
 function truncate(s: string) {

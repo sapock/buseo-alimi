@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -60,6 +61,8 @@ func New(d Deps) http.Handler {
 			g.Group(func(m chi.Router) {
 				m.Use(requireKnown)
 				m.Get("/members", h.listMembers)
+				// 실시간 알림 시험(관리 › 실시간 시험). 설치한 서비스에서도 시험할 수 있게 부서원이면 쓸 수 있다.
+				m.Post("/test/broadcast", d.testBroadcast)
 			})
 
 			// 관리자만
@@ -77,7 +80,7 @@ func New(d Deps) http.Handler {
 
 			if d.Dev {
 				g.Route("/dev", func(dev chi.Router) {
-					dev.Post("/broadcast", d.devBroadcast)
+					dev.Post("/broadcast", d.testBroadcast) // 예전 주소(개발용)
 				})
 			}
 		})
@@ -119,19 +122,23 @@ func whoami(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"ip": ClientIP(r)})
 }
 
-// devBroadcast는 접속한 모든 브라우저에 시험 메시지를 보낸다(SSE 시험용, --dev에서만).
-func (d Deps) devBroadcast(w http.ResponseWriter, r *http.Request) {
+// testBroadcast는 접속한 모든 브라우저에 시험 메시지를 보낸다(실시간 알림 시험용).
+func (d Deps) testBroadcast(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Message string `json:"message"`
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Message == "" {
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || strings.TrimSpace(body.Message) == "" {
 		writeError(w, http.StatusBadRequest, "bad_request", `{"message": "..."} 형식으로 보내 주세요`)
 		return
 	}
+	from := ClientIP(r)
+	if m := auth.From(r.Context()).Member; m != nil {
+		from = m.Name + " (" + from + ")"
+	}
 	d.Hub.Publish(events.Event{Type: "dev.broadcast", Data: map[string]any{
-		"message": body.Message,
-		"from":    ClientIP(r),
+		"message": truncate(strings.TrimSpace(body.Message), 200),
+		"from":    from,
 		"at":      time.Now().UnixMilli(),
 	}})
 	writeJSON(w, http.StatusOK, map[string]int{"clients": d.Hub.Clients()})
