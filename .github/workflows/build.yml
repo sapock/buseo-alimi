@@ -15,7 +15,7 @@ on:
       ref:
         description: "만들 브랜치 (PR이 main에 합쳐지면 main)"
         required: true
-        default: "feat/phase1-members"
+        default: "main"
 
 permissions:
   contents: write
