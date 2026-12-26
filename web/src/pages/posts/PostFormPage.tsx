@@ -20,7 +20,23 @@ import {
 import { MarkdownEditor } from "../../components/MarkdownEditor";
 import { PeoplePicker } from "../../components/PeoplePicker";
 import { RichEditor } from "../../components/RichEditor";
-import { Button, inputBase, inputClass } from "../../components/ui";
+import {
+  ArrowLeft,
+  CalendarClock,
+  ChevronDown,
+  Hash,
+  History,
+  Link as LinkIcon,
+  ListTodo,
+  Megaphone,
+  Plus,
+  Send,
+  Type,
+  UserCog,
+  Users,
+  X,
+} from "lucide-react";
+import { Badge, Button, cx, inputBase, Notice, Segmented } from "../../components/ui";
 import { formatDue, fromInputs, quickDues, toInputs } from "../../lib/due";
 
 interface Draft {
@@ -95,7 +111,7 @@ export function PostFormPage() {
     queryFn: () => api<PostView>(`/api/posts/${id}`),
     enabled: !!id,
   });
-  if (id && existing.isPending) return <p className="text-sm text-slate-500">불러오는 중…</p>;
+  if (id && existing.isPending) return <p className="text-sm text-zinc-500">불러오는 중…</p>;
   if (id && existing.error) return <p className="text-sm text-red-700">{existing.error.message}</p>;
   if (id && existing.data && !existing.data.canEdit) {
     return <p className="text-sm text-red-700">이 글을 고칠 권한이 없어요.</p>;
@@ -205,85 +221,94 @@ function PostForm({ id, initial }: { id?: string; initial: Draft }) {
 
   return (
     <form
-      className="space-y-5"
+      className="mx-auto max-w-3xl space-y-5 pb-4"
       onSubmit={(e) => {
         e.preventDefault();
         if (!needsDue && !needsTargets && d.title.trim()) save.mutate();
       }}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-2xl font-bold">{id ? "글 고치기" : "새 글"}</h1>
-        <Link to={id ? `/posts/${id}` : "/"} className="text-sm text-slate-500 underline">
-          취소
+      <div className="flex items-center justify-between gap-2">
+        <Link
+          to={id ? `/posts/${id}` : "/"}
+          className="inline-flex items-center gap-1 text-sm font-medium text-zinc-500 hover:text-zinc-900"
+        >
+          <ArrowLeft size={16} /> 취소
         </Link>
+        <span className="text-xs text-zinc-400">작성 중인 글은 이 브라우저에 임시 저장돼요</span>
       </div>
+      <h1 className="text-2xl font-bold tracking-tight sm:text-[28px]">{id ? "글 고치기" : "새 글 쓰기"}</h1>
 
       {saved && (
-        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-          <span>
-            저장하지 않고 닫은 글이 있어요{saved.title ? ` — '${saved.title}'` : ""}. 이어서 쓸까요?
-          </span>
-          <Button
-            variant="primary"
-            onClick={() => {
-              setD(saved);
-              setSaved(null);
-              setEditorKey((k) => k + 1);
-            }}
-          >
-            이어서 쓰기
-          </Button>
-          <Button
-            onClick={() => {
-              localStorage.removeItem(key);
-              setSaved(null);
-            }}
-          >
-            지우기
-          </Button>
-        </div>
+        <Notice tone="brand" icon={<History size={17} />}>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="mr-auto">
+              저장하지 않고 닫은 글이 있어요{saved.title ? ` — '${saved.title}'` : ""}. 이어서 쓸까요?
+            </span>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => {
+                setD(saved);
+                setSaved(null);
+                setEditorKey((k) => k + 1);
+              }}
+            >
+              이어서 쓰기
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => {
+                localStorage.removeItem(key);
+                setSaved(null);
+              }}
+            >
+              지우기
+            </Button>
+          </div>
+        </Notice>
       )}
 
-      <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="flex flex-wrap items-center gap-3">
-          <div
-            role="radiogroup"
-            aria-label="종류"
-            className="inline-flex overflow-hidden rounded-lg border border-slate-300"
-          >
-            {(["notice", "todo"] as const).map((c) => (
-              <button
-                key={c}
-                type="button"
-                role="radio"
-                aria-checked={d.category === c}
-                onClick={() => set("category", c)}
-                className={`px-4 py-1.5 text-sm font-medium ${d.category === c ? "bg-blue-600 text-white" : "bg-white text-slate-700 hover:bg-slate-50"}`}
-              >
-                {c === "notice" ? "공지" : "Todo"}
-              </button>
-            ))}
+      <section className="surface divide-y divide-zinc-100">
+        <div className="space-y-4 p-5 sm:p-6">
+          <div className="flex flex-wrap items-center gap-3">
+            <Segmented
+              label="종류"
+              value={d.category}
+              onChange={(v) => set("category", v)}
+              options={[
+                [
+                  "notice",
+                  <>
+                    <Megaphone size={15} /> 공지
+                  </>,
+                ],
+                [
+                  "todo",
+                  <>
+                    <ListTodo size={15} /> Todo
+                  </>,
+                ],
+              ]}
+            />
+            <span className="text-[13px] text-zinc-500">
+              {d.category === "todo"
+                ? "대상자가 '완료했어요'로 답해요. 마감이 꼭 있어야 해요."
+                : "알리기만 해요(응답 없음)."}
+            </span>
           </div>
-          <span className="text-sm text-slate-500">
-            {d.category === "todo"
-              ? "대상자가 '완료했어요'로 답해요. 마감이 꼭 있어야 해요."
-              : "알리기만 해요(응답 없음)."}
-          </span>
+          <input
+            value={d.title}
+            onChange={(e) => set("title", e.target.value)}
+            placeholder="제목을 입력하세요"
+            aria-label="제목"
+            maxLength={200}
+            className="w-full border-0 bg-transparent p-0 text-xl font-semibold tracking-tight placeholder:text-zinc-300 focus:ring-0 focus:outline-none sm:text-2xl"
+            required
+          />
         </div>
 
-        <input
-          value={d.title}
-          onChange={(e) => set("title", e.target.value)}
-          placeholder="제목"
-          aria-label="제목"
-          maxLength={200}
-          className={inputClass + " text-base font-medium"}
-          required
-        />
-
-        <div className="space-y-2">
+        <Field icon={<CalendarClock size={17} />} label="마감">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="w-14 text-sm font-medium">마감</span>
             <input
               type="date"
               value={d.dueDate}
@@ -298,82 +323,76 @@ function PostForm({ id, initial }: { id?: string; initial: Draft }) {
               aria-label="마감 시각"
               className={inputBase + " w-32"}
             />
+          </div>
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
             {quickDues().map((q) => (
-              <Button
+              <button
                 key={q.label}
+                type="button"
+                className="h-7 rounded-full bg-zinc-100 px-3 text-[13px] font-medium text-zinc-600 transition hover:bg-brand-50 hover:text-brand-700"
                 onClick={() => {
                   const v = toInputs(q.at);
                   setD((x) => ({ ...x, dueDate: v.date, dueTime: v.time }));
                 }}
               >
                 {q.label}
-              </Button>
+              </button>
             ))}
             {d.dueDate && (
               <button
                 type="button"
-                className="text-sm text-slate-500 underline"
+                className="h-7 rounded-full px-2 text-[13px] text-zinc-400 hover:text-zinc-700"
                 onClick={() => set("dueDate", "")}
               >
                 마감 없음
               </button>
             )}
           </div>
-          <p className={`pl-16 text-sm ${needsDue ? "text-red-700" : "text-slate-500"}`}>
+          <p className={cx("mt-2 text-[13px]", needsDue ? "font-medium text-red-600" : "text-zinc-500")}>
             {dueAt != null ? formatDue(dueAt) : needsDue ? "Todo는 마감을 정해 주세요" : "마감 없는 공지"}
           </p>
-        </div>
+        </Field>
 
-        <div className="space-y-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="w-14 text-sm font-medium">대상</span>
-            <div
-              role="radiogroup"
-              aria-label="대상"
-              className="inline-flex overflow-hidden rounded-lg border border-slate-300"
-            >
-              {(
-                [
-                  ["all", "부서 전체"],
-                  ["selected", "개인 선택"],
-                ] as const
-              ).map(([v, label]) => (
-                <button
-                  key={v}
-                  type="button"
-                  role="radio"
-                  aria-checked={d.targetType === v}
-                  onClick={() => set("targetType", v)}
-                  className={`px-3 py-1.5 text-sm ${d.targetType === v ? "bg-blue-600 text-white" : "bg-white text-slate-700 hover:bg-slate-50"}`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            <span className="text-sm text-slate-500">
+        <Field icon={<Users size={17} />} label="대상">
+          <div className="flex flex-wrap items-center gap-3">
+            <Segmented
+              label="대상"
+              value={d.targetType}
+              onChange={(v) => set("targetType", v)}
+              options={[
+                ["all", "부서 전체"],
+                ["selected", "개인 선택"],
+              ]}
+            />
+            <span className="text-[13px] text-zinc-500">
               {d.targetType === "all"
                 ? "지금 부서원 모두 + 나중에 들어온 사람도 대상이에요."
                 : `${d.targets.length}명 골랐어요. 고른 사람만 이 글을 볼 수 있어요.`}
             </span>
           </div>
           {d.targetType === "selected" && (
-            <PeoplePicker
-              label="대상자"
-              members={memberList}
-              value={d.targets}
-              onChange={(v) => set("targets", v)}
-            />
+            <div className="mt-3">
+              <PeoplePicker
+                label="대상자"
+                members={memberList}
+                value={d.targets}
+                onChange={(v) => set("targets", v)}
+              />
+            </div>
           )}
-        </div>
+        </Field>
 
         <details className="group" open={d.editors.length > 0}>
-          <summary className="cursor-pointer text-sm font-medium">
-            공동 담당자 {d.editors.length > 0 && <span className="text-blue-700">{d.editors.length}명</span>}
-            <span className="ml-2 font-normal text-slate-500">
-              — 나처럼 이 글을 고치고 응답 현황을 볼 수 있어요
+          <summary className="flex cursor-pointer list-none items-center gap-3 px-5 py-4 sm:px-6">
+            <UserCog size={17} className="text-zinc-400" />
+            <span className="text-sm font-medium">공동 담당자</span>
+            {d.editors.length > 0 && <Badge tone="brand">{d.editors.length}명</Badge>}
+            <span className="hidden text-[13px] text-zinc-500 sm:inline">
+              나처럼 이 글을 고치고 응답 현황을 볼 수 있어요
             </span>
+            <ChevronDown size={16} className="ml-auto text-zinc-400 transition group-open:rotate-180" />
           </summary>
-          <div className="mt-2">
+          <div className="px-5 pb-5 sm:px-6">
             <PeoplePicker
               label="담당자"
               members={memberList}
@@ -386,33 +405,30 @@ function PostForm({ id, initial }: { id?: string; initial: Draft }) {
 
       <section className="space-y-3">
         <div className="flex flex-wrap items-center gap-3">
-          <div
+          <Segmented
             role="tablist"
-            aria-label="본문 형식"
-            className="inline-flex overflow-hidden rounded-lg border border-slate-300"
-          >
-            {(
+            label="본문 형식"
+            value={d.format}
+            onChange={(v) => void switchFormat(v)}
+            options={[
               [
-                ["html", "서식"],
-                ["md", "마크다운"],
-              ] as const
-            ).map(([v, label]) => (
-              <button
-                key={v}
-                type="button"
-                role="tab"
-                aria-selected={d.format === v}
-                onClick={() => void switchFormat(v)}
-                className={`px-3 py-1.5 text-sm ${d.format === v ? "bg-slate-800 text-white" : "bg-white text-slate-700 hover:bg-slate-50"}`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <span className="text-sm text-slate-500">
+                "html",
+                <>
+                  <Type size={15} /> 서식
+                </>,
+              ],
+              [
+                "md",
+                <>
+                  <Hash size={15} /> 마크다운
+                </>,
+              ],
+            ]}
+          />
+          <span className="text-[13px] text-zinc-500">
             {d.format === "html"
               ? "메일 본문을 그대로 붙여 넣어도 돼요(표·굵게·색 유지). 이미지는 붙여 넣으면 올라가요."
-              : "마크다운으로 써요. 오른쪽에 미리보기가 보여요."}
+              : "마크다운으로 써요. 아래에 미리보기가 보여요."}
           </span>
         </div>
         {d.format === "html" ? (
@@ -427,18 +443,22 @@ function PostForm({ id, initial }: { id?: string; initial: Draft }) {
         )}
       </section>
 
-      <section className="space-y-2 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+      <section className="surface space-y-3 p-5 sm:p-6">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-medium">링크</h2>
+          <h2 className="flex items-center gap-2 text-sm font-medium">
+            <LinkIcon size={16} className="text-zinc-400" /> 링크
+          </h2>
           <Button
+            size="sm"
+            variant="soft"
             onClick={() => set("links", [...d.links, { label: "", url: "" }])}
             disabled={d.links.length >= 20}
           >
-            + 링크
+            <Plus size={14} /> 링크 추가
           </Button>
         </div>
         {d.links.length === 0 && (
-          <p className="text-sm text-slate-400">공유 폴더·사내 시스템 주소 등을 붙일 수 있어요.</p>
+          <p className="text-[13px] text-zinc-400">공유 폴더·사내 시스템 주소 등을 붙일 수 있어요.</p>
         )}
         {d.links.map((l, i) => (
           <div key={i} className="flex flex-wrap gap-2">
@@ -452,60 +472,86 @@ function PostForm({ id, initial }: { id?: string; initial: Draft }) {
               }
               placeholder="이름 (예: 제출 양식)"
               aria-label={`링크 ${i + 1} 이름`}
-              className={inputBase + " w-48"}
+              className={inputBase + " w-full sm:w-48"}
             />
-            <input
-              value={l.url}
-              onChange={(e) =>
-                set(
-                  "links",
-                  d.links.map((x, j) => (j === i ? { ...x, url: e.target.value } : x)),
-                )
-              }
-              placeholder="https://"
-              aria-label={`링크 ${i + 1} 주소`}
-              className={inputBase + " min-w-60 flex-1"}
-            />
-            <Button
-              variant="ghost"
-              aria-label={`링크 ${i + 1} 지우기`}
-              onClick={() =>
-                set(
-                  "links",
-                  d.links.filter((_, j) => j !== i),
-                )
-              }
-            >
-              ✕
-            </Button>
+            <div className="flex min-w-0 flex-1 gap-2">
+              <input
+                value={l.url}
+                onChange={(e) =>
+                  set(
+                    "links",
+                    d.links.map((x, j) => (j === i ? { ...x, url: e.target.value } : x)),
+                  )
+                }
+                placeholder="https://"
+                aria-label={`링크 ${i + 1} 주소`}
+                className={inputBase + " min-w-0 flex-1"}
+              />
+              <Button
+                variant="ghost"
+                className="w-10 px-0"
+                aria-label={`링크 ${i + 1} 지우기`}
+                onClick={() =>
+                  set(
+                    "links",
+                    d.links.filter((_, j) => j !== i),
+                  )
+                }
+              >
+                <X size={16} />
+              </Button>
+            </div>
           </div>
         ))}
       </section>
 
-      <div className="sticky bottom-0 -mx-4 flex flex-wrap items-center justify-end gap-3 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur">
-        {save.error && (
-          <p className="mr-auto text-sm text-red-700">
-            {save.error instanceof ApiError ? save.error.message : String(save.error)}
-          </p>
-        )}
-        {(needsDue || needsTargets || !d.title.trim()) && (
-          <p className="mr-auto text-sm text-slate-500">
-            {!d.title.trim()
-              ? "제목을 넣어 주세요"
-              : needsDue
-                ? "Todo는 마감을 정해야 등록할 수 있어요"
-                : "대상자를 골라 주세요"}
-          </p>
-        )}
-        <Button
-          type="submit"
-          variant="primary"
-          className="px-5"
-          disabled={save.isPending || needsDue || needsTargets || !d.title.trim()}
-        >
-          {save.isPending ? "저장하는 중…" : id ? "저장" : "등록"}
-        </Button>
+      <div className="sticky bottom-3 z-10">
+        <div className="flex items-center justify-end gap-3 rounded-2xl bg-white/90 p-2.5 pl-4 shadow-lg ring-1 shadow-zinc-900/5 ring-zinc-900/[0.06] backdrop-blur-xl">
+          {save.error ? (
+            <p className="mr-auto text-[13px] text-red-600">
+              {save.error instanceof ApiError ? save.error.message : String(save.error)}
+            </p>
+          ) : (
+            (needsDue || needsTargets || !d.title.trim()) && (
+              <p className="mr-auto text-[13px] text-zinc-500">
+                {!d.title.trim()
+                  ? "제목을 넣어 주세요"
+                  : needsDue
+                    ? "Todo는 마감을 정해야 등록할 수 있어요"
+                    : "대상자를 골라 주세요"}
+              </p>
+            )
+          )}
+          <Button
+            type="submit"
+            variant="primary"
+            size="lg"
+            disabled={save.isPending || needsDue || needsTargets || !d.title.trim()}
+          >
+            <Send size={16} /> {save.isPending ? "저장하는 중…" : id ? "저장" : "등록"}
+          </Button>
+        </div>
       </div>
     </form>
+  );
+}
+
+function Field({
+  icon,
+  label,
+  children,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex gap-3 px-5 py-4 sm:px-6">
+      <span className="mt-2.5 text-zinc-400">{icon}</span>
+      <div className="min-w-0 flex-1">
+        <p className="mb-2 text-sm font-medium">{label}</p>
+        {children}
+      </div>
+    </div>
   );
 }

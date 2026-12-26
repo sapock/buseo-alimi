@@ -85,7 +85,7 @@ export function ImportDialog({
 
   return (
     <div
-      className="fixed inset-0 z-20 flex items-start justify-center overflow-y-auto bg-slate-900/40 p-4 sm:pt-16"
+      className="fixed inset-0 z-20 flex items-start justify-center overflow-y-auto bg-zinc-900/40 p-4 sm:pt-16"
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
       <div
@@ -117,10 +117,10 @@ export function ImportDialog({
         ) : !p ? (
           <div className="space-y-4 text-sm">
             {stagedToken && staged.isPending && (
-              <p className="text-slate-600">엑셀에서 보낸 명단을 불러오는 중…</p>
+              <p className="text-zinc-600">엑셀에서 보낸 명단을 불러오는 중…</p>
             )}
             {staged.error && <p className="rounded-md bg-amber-50 p-2 text-amber-900">{err(staged.error)}</p>}
-            <ol className="list-decimal space-y-1 pl-5 text-slate-700">
+            <ol className="list-decimal space-y-1 pl-5 text-zinc-700">
               <li>엑셀에서 명단 파일을 열어요.</li>
               <li>
                 <b>이름·ID·IP</b> 머리글 줄부터 마지막 사람까지 선택하고 <b>Ctrl+C</b>
@@ -130,7 +130,7 @@ export function ImportDialog({
               </li>
             </ol>
             <textarea
-              className="h-28 w-full resize-none rounded-lg border-2 border-dashed border-blue-300 bg-blue-50/40 p-3 text-center text-slate-500 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none"
+              className="h-28 w-full resize-none rounded-lg border-2 border-dashed border-brand-300 bg-brand-50/40 p-3 text-center text-zinc-500 placeholder:text-zinc-500 focus:border-brand-500 focus:outline-none"
               placeholder={upload.isPending ? "읽는 중…" : "여기를 누르고 Ctrl+V"}
               value=""
               onChange={() => {}}
@@ -138,7 +138,7 @@ export function ImportDialog({
               aria-label="엑셀에서 복사한 표 붙여넣기"
               autoFocus
             />
-            <ul className="list-disc space-y-1 pl-5 text-slate-600">
+            <ul className="list-disc space-y-1 pl-5 text-zinc-600">
               <li>머리글이 있으면 열 순서는 상관없어요. 머리글 없이 복사하면 이름·ID·IP 순서로 읽어요.</li>
               <li>
                 넣으면 <b>지금 명단과 비교한 결과를 먼저 보여 주고</b>, '반영하기'를 눌러야 바뀌어요.
@@ -148,12 +148,12 @@ export function ImportDialog({
               </li>
               <li>IP가 없는 사람은 비워 두면 돼요 — ID를 입력해 들어와요.</li>
             </ul>
-            <div className="rounded-md border border-slate-200 bg-slate-50 p-3 text-slate-700">
+            <div className="rounded-md border border-zinc-200 bg-zinc-50 p-3 text-zinc-700">
               <b>보안(DRM) 때문에 붙여넣기가 안 되면</b> — 명단 파일을 엑셀에서 열어 둔 채로, 그 PC에서{" "}
               <code className="rounded bg-white px-1">alimi.exe excel</code>을 실행하세요. 엑셀에서 직접 읽어
               보내고, 이 미리보기 화면이 열려요.
             </div>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-slate-100 pt-3 text-slate-600">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-zinc-100 pt-3 text-zinc-600">
               <span>보안(DRM)이 걸리지 않은 .xlsx 파일이면</span>
               <Button onClick={() => fileRef.current?.click()} disabled={upload.isPending}>
                 파일 고르기
@@ -161,7 +161,7 @@ export function ImportDialog({
               <a
                 href="/api/members/template.xlsx"
                 download="부서원_명단_양식.xlsx"
-                className="text-blue-700 underline"
+                className="text-brand-700 underline"
               >
                 빈 양식 내려받기
               </a>
@@ -170,7 +170,7 @@ export function ImportDialog({
           </div>
         ) : (
           <div className="space-y-4 text-sm">
-            <p className="text-slate-600">
+            <p className="text-zinc-600">
               {p.sheetName === preview.fileName ? (
                 <b>{preview.fileName}</b>
               ) : (
@@ -188,13 +188,13 @@ export function ImportDialog({
               <Chip tone="red" label="오류(건너뜀)" n={p.errors.length} />
             </div>
             {p.assumedOrder && (
-              <p className="rounded-md bg-slate-50 p-2 text-slate-600">
+              <p className="rounded-md bg-zinc-50 p-2 text-zinc-600">
                 머리글(이름·ID·IP)이 없어 <b>첫 열 = 이름, 둘째 = ID, 셋째 = IP</b>로 읽었어요. 아래 목록이
                 맞는지 확인해 주세요.
               </p>
             )}
             {p.ignoredColumns.length > 0 && (
-              <p className="text-slate-500">읽지 않은 열: {p.ignoredColumns.join(", ")}</p>
+              <p className="text-zinc-500">읽지 않은 열: {p.ignoredColumns.join(", ")}</p>
             )}
             {tooMany && (
               <p className="rounded-md bg-amber-50 p-2 text-amber-900">
@@ -208,8 +208,8 @@ export function ImportDialog({
                 <Section title="오류 — 이 줄은 반영하지 않아요" tone="text-red-700">
                   {p.errors.map((e) => (
                     <li key={e.line}>
-                      <span className="font-mono text-slate-500">{e.line}행</span> {e.name || "(이름 없음)"}{" "}
-                      {e.id && <span className="text-slate-500">({e.id})</span>} — {e.message}
+                      <span className="font-mono text-zinc-500">{e.line}행</span> {e.name || "(이름 없음)"}{" "}
+                      {e.id && <span className="text-zinc-500">({e.id})</span>} — {e.message}
                     </li>
                   ))}
                 </Section>
@@ -229,12 +229,12 @@ export function ImportDialog({
                     <li key={c.after.id}>
                       <Who m={c.after} />{" "}
                       {c.fields.map((f) => (
-                        <span key={f} className="mr-2 text-slate-600">
+                        <span key={f} className="mr-2 text-zinc-600">
                           {f === "active" ? (
                             <b>{fieldLabel[f]}</b>
                           ) : (
                             <>
-                              {fieldLabel[f]}: <s className="text-slate-400">{c.before[f] || "없음"}</s> →{" "}
+                              {fieldLabel[f]}: <s className="text-zinc-400">{c.before[f] || "없음"}</s> →{" "}
                               <b>{c.after[f] || "없음"}</b>
                             </>
                           )}
@@ -256,7 +256,7 @@ export function ImportDialog({
             </div>
 
             {apply.error && <p className="text-red-700">{err(apply.error)}</p>}
-            <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-3">
+            <div className="flex flex-wrap justify-end gap-2 border-t border-zinc-100 pt-3">
               <Button
                 onClick={() => {
                   setPreview(null);
@@ -297,14 +297,14 @@ function Chip({
 }) {
   const c = {
     green: "bg-emerald-50 text-emerald-800",
-    blue: "bg-blue-50 text-blue-800",
+    blue: "bg-brand-50 text-brand-800",
     amber: "bg-amber-50 text-amber-900",
-    slate: "bg-slate-100 text-slate-700",
+    slate: "bg-zinc-100 text-zinc-700",
     red: "bg-red-50 text-red-800",
   }[tone];
   return (
     <span
-      className={`rounded-full px-2.5 py-1 text-xs font-medium ${n === 0 ? "bg-slate-50 text-slate-400" : c}`}
+      className={`rounded-full px-2.5 py-1 text-xs font-medium ${n === 0 ? "bg-zinc-50 text-zinc-400" : c}`}
     >
       {label} {n}
     </span>
@@ -331,11 +331,11 @@ function Section({
 function Who({ m }: { m: Pick<Member, "name" | "id"> }) {
   return (
     <>
-      {m.name} <span className="text-slate-500">({m.id})</span>
+      {m.name} <span className="text-zinc-500">({m.id})</span>
     </>
   );
 }
 
 function Ip({ ip }: { ip: string }) {
-  return <span className="font-mono text-slate-500">{ip || "IP 없음"}</span>;
+  return <span className="font-mono text-zinc-500">{ip || "IP 없음"}</span>;
 }

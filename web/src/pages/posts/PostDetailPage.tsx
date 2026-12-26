@@ -1,12 +1,27 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
+import {
+  AlertTriangle,
+  ArrowLeft,
+  CalendarClock,
+  CheckCircle2,
+  ExternalLink,
+  MoreHorizontal,
+  Pencil,
+  RotateCcw,
+  Trash2,
+  Users,
+  X,
+} from "lucide-react";
 
-import { api, ApiError, send, type FailedImage, type PostView } from "../../api/client";
+import { api, ApiError, send, type FailedImage, type Person, type PostView } from "../../api/client";
 import { CategoryChip, DueBadge, StatusChip } from "../../components/PostBits";
-import { Button, inputBase } from "../../components/ui";
+import { Avatar, Button, buttonClass, inputBase, Notice } from "../../components/ui";
 import { formatDue, fromInputs, toInputs } from "../../lib/due";
 import { formatTime } from "../../lib/format";
+
+type Act = { method: "POST" | "PATCH" | "DELETE"; path: string; body?: unknown };
 
 export function PostDetailPage() {
   const { id } = useParams();
@@ -19,8 +34,7 @@ export function PostDetailPage() {
   const q = useQuery({ queryKey: ["post", Number(id)], queryFn: () => api<PostView>(`/api/posts/${id}`) });
 
   const act = useMutation({
-    mutationFn: (a: { method: "POST" | "PATCH" | "DELETE"; path: string; body?: unknown }) =>
-      send<PostView | undefined>(a.method, `/api/posts/${id}${a.path}`, a.body),
+    mutationFn: (a: Act) => send<PostView | undefined>(a.method, `/api/posts/${id}${a.path}`, a.body),
     onSuccess: (r, a) => {
       qc.invalidateQueries({ queryKey: ["posts"] });
       if (a.method === "DELETE") {
@@ -30,14 +44,12 @@ export function PostDetailPage() {
     },
   });
 
-  if (q.isPending) return <p className="text-sm text-slate-500">불러오는 중…</p>;
+  if (q.isPending) return <p className="text-sm text-zinc-500">불러오는 중…</p>;
   if (q.error) {
     return (
       <div className="space-y-3">
-        <p className="text-sm text-red-700">{q.error.message}</p>
-        <Link to="/" className="text-sm text-blue-700 underline">
-          목록으로
-        </Link>
+        <BackLink />
+        <Notice tone="gray">{q.error.message}</Notice>
       </div>
     );
   }
@@ -45,120 +57,131 @@ export function PostDetailPage() {
   const trashed = p.status === "trashed";
 
   return (
-    <article className="space-y-5">
-      <Link to="/" className="text-sm text-slate-500 underline">
-        ← 목록
-      </Link>
+    <article className="mx-auto max-w-3xl space-y-5">
+      <div className="flex items-center justify-between gap-2">
+        <BackLink />
+        {canEdit && !trashed && <Actions id={p.id} status={p.status} onAct={act.mutate} />}
+      </div>
 
       {failed.length > 0 && (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-          <p>
-            ⚠ <b>이미지 {failed.length}개를 가져오지 못해 본문에서 빠졌거나 깨져 보일 수 있어요.</b> 메일에서
-            그 이미지를 <b>오른쪽 클릭 → 이미지 복사</b>한 뒤, <b>수정</b>에서 붙여 넣어 주세요.
-          </p>
-          <ul className="mt-1 list-disc pl-5 text-amber-800">
+        <Notice tone="amber" icon={<AlertTriangle size={17} />}>
+          <div className="flex items-start justify-between gap-2">
+            <p>
+              <b>이미지 {failed.length}개를 가져오지 못했어요.</b> 메일에서 그 이미지를{" "}
+              <b>오른쪽 클릭 → 이미지 복사</b>한 뒤, 수정에서 붙여 넣어 주세요.
+            </p>
+            <button
+              type="button"
+              aria-label="닫기"
+              onClick={() => setFailed([])}
+              className="text-amber-700/70 hover:text-amber-900"
+            >
+              <X size={16} />
+            </button>
+          </div>
+          <ul className="mt-1.5 space-y-0.5 text-[13px] text-amber-800/80">
             {failed.slice(0, 5).map((f, i) => (
               <li key={i} className="break-all">
                 {f.src} — {f.reason}
               </li>
             ))}
           </ul>
-          <button type="button" className="mt-1 underline" onClick={() => setFailed([])}>
-            닫기
-          </button>
-        </div>
+        </Notice>
       )}
 
       {trashed && (
-        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-300 bg-slate-100 p-3 text-sm">
-          휴지통에 있는 글이에요({p.trashedAt && formatTime(p.trashedAt)}에 지움). 대상자에게는 보이지 않아요.
-          <Button variant="primary" onClick={() => act.mutate({ method: "POST", path: "/restore" })}>
-            되살리기
-          </Button>
-        </div>
+        <Notice tone="gray" icon={<Trash2 size={17} />}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>
+              휴지통에 있는 글이에요({p.trashedAt && formatTime(p.trashedAt)}). 대상자에게는 보이지 않아요.
+            </span>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => act.mutate({ method: "POST", path: "/restore" })}
+            >
+              <RotateCcw size={14} /> 되살리기
+            </Button>
+          </div>
+        </Notice>
       )}
 
-      <header className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="flex flex-wrap items-center gap-2">
-          <CategoryChip category={p.category} />
-          <StatusChip status={p.status} />
-          {canEdit && !trashed && (
-            <div className="ml-auto">
-              <Menu id={p.id} status={p.status} onAct={act.mutate} />
+      <div className="surface overflow-hidden">
+        <header className="space-y-4 p-5 sm:p-7">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <CategoryChip category={p.category} />
+            <StatusChip status={p.status} />
+            <DueBadge dueAt={p.dueAt} status={p.status} />
+          </div>
+          <h1 className="text-[22px] font-bold leading-snug tracking-tight break-words sm:text-[26px]">
+            {p.title}
+          </h1>
+          <div className="flex items-center gap-2.5">
+            <Avatar name={p.author?.name ?? "시"} />
+            <div className="text-sm leading-tight">
+              <p className="font-medium">{p.author?.name ?? "시스템"}</p>
+              <p className="text-[13px] text-zinc-500">
+                {formatTime(p.createdAt)}
+                {p.updatedAt - p.createdAt > 60_000 && ` · 고침 ${formatTime(p.updatedAt)}`}
+              </p>
             </div>
-          )}
-        </div>
-        <h1 className="text-xl font-bold break-words">{p.title}</h1>
-        <dl className="grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-[auto_1fr]">
-          <dt className="text-slate-500">마감</dt>
-          <dd>
+          </div>
+        </header>
+
+        <dl className="grid gap-px border-y border-zinc-100 bg-zinc-100 sm:grid-cols-2">
+          <Meta icon={<CalendarClock size={16} />} label="마감">
             <DueRow
               dueAt={p.dueAt}
-              status={p.status}
               canEdit={canEdit && !trashed}
               required={p.category === "todo"}
               onSave={(dueAt) => act.mutate({ method: "PATCH", path: "/due", body: { dueAt } })}
             />
-          </dd>
-          <dt className="text-slate-500">글쓴이</dt>
-          <dd>
-            {p.author?.name ?? "시스템"}
-            {p.editors.length > 0 && (
-              <span className="text-slate-500"> · 공동 담당 {p.editors.map((e) => e.name).join(", ")}</span>
-            )}
-          </dd>
-          <dt className="text-slate-500">대상</dt>
-          <dd>
+          </Meta>
+          <Meta icon={<Users size={16} />} label="대상">
             {p.targetType === "all" && p.targets.length === 0 ? (
               "부서 전체"
             ) : (
-              <Targets names={p.targets.map((t) => t.name)} all={p.targetType === "all"} />
+              <Targets people={p.targets} all={p.targetType === "all"} />
             )}
-          </dd>
-          <dt className="text-slate-500">등록</dt>
-          <dd className="text-slate-600">
-            {formatTime(p.createdAt)}
-            {p.updatedAt - p.createdAt > 60_000 && (
-              <span className="text-slate-400"> · 고침 {formatTime(p.updatedAt)}</span>
-            )}
-          </dd>
+          </Meta>
+          {p.editors.length > 0 && (
+            <Meta icon={<Pencil size={16} />} label="공동 담당">
+              {p.editors.map((e) => e.name).join(", ")}
+            </Meta>
+          )}
         </dl>
-        {p.links.length > 0 && (
-          <ul className="flex flex-wrap gap-2 border-t border-slate-100 pt-3">
-            {p.links.map((l, i) => (
-              <li key={i}>
-                <a
-                  href={l.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex max-w-80 items-center gap-1 truncate rounded-md border border-slate-300 px-2.5 py-1 text-sm text-blue-700 hover:bg-blue-50"
-                >
-                  🔗 {l.label || l.url}
-                </a>
-              </li>
-            ))}
-          </ul>
-        )}
-        {act.error && (
-          <p className="text-sm text-red-700">
-            {act.error instanceof ApiError ? act.error.message : String(act.error)}
-          </p>
-        )}
-      </header>
 
-      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        {p.bodyHtml ? (
-          <div
-            className="prose-body overflow-x-auto break-words"
-            dangerouslySetInnerHTML={{ __html: p.bodyHtml }}
-          />
-        ) : (
-          <p className="text-sm text-slate-400">본문 없음</p>
+        {p.links.length > 0 && (
+          <div className="flex flex-wrap gap-2 border-b border-zinc-100 px-5 py-4 sm:px-7">
+            {p.links.map((l, i) => (
+              <a
+                key={i}
+                href={l.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex max-w-full items-center gap-1.5 truncate rounded-lg bg-brand-50 px-3 py-1.5 text-sm font-medium text-brand-700 transition hover:bg-brand-100"
+              >
+                <ExternalLink size={14} /> <span className="truncate">{l.label || l.url}</span>
+              </a>
+            ))}
+          </div>
         )}
-      </section>
+
+        <div className="p-5 sm:p-7">
+          {p.bodyHtml ? (
+            <div className="prose-body overflow-x-auto" dangerouslySetInnerHTML={{ __html: p.bodyHtml }} />
+          ) : (
+            <p className="text-sm text-zinc-400">본문 없음</p>
+          )}
+        </div>
+      </div>
+
+      {act.error && (
+        <Notice tone="red">{act.error instanceof ApiError ? act.error.message : String(act.error)}</Notice>
+      )}
 
       {p.category === "todo" && (
-        <p className="text-sm text-slate-500">
+        <p className="text-center text-[13px] text-zinc-400">
           '완료했어요' 응답과 응답 현황은 다음 단계(3단계)에서 이 아래에 생겨요.
         </p>
       )}
@@ -166,16 +189,48 @@ export function PostDetailPage() {
   );
 }
 
-function Targets({ names, all }: { names: string[]; all: boolean }) {
+function BackLink() {
+  return (
+    <Link
+      to="/"
+      className="inline-flex items-center gap-1 text-sm font-medium text-zinc-500 hover:text-zinc-900"
+    >
+      <ArrowLeft size={16} /> 목록
+    </Link>
+  );
+}
+
+function Meta({
+  icon,
+  label,
+  children,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex gap-3 bg-white px-5 py-3.5 sm:px-7">
+      <span className="mt-0.5 text-zinc-400">{icon}</span>
+      <div className="min-w-0 flex-1">
+        <dt className="text-xs font-medium text-zinc-500">{label}</dt>
+        <dd className="mt-0.5 text-sm">{children}</dd>
+      </div>
+    </div>
+  );
+}
+
+function Targets({ people, all }: { people: Person[]; all: boolean }) {
   const [open, setOpen] = useState(false);
-  const head = names.slice(0, 5).join(", ");
+  const names = people.map((t) => t.name);
   return (
     <span>
-      {all ? "부서 전체(완료 때 고정) " : ""}
-      {names.length}명 — {open ? names.join(", ") : head}
-      {names.length > 5 && (
-        <button type="button" className="ml-1 text-blue-700 underline" onClick={() => setOpen((o) => !o)}>
-          {open ? "접기" : `외 ${names.length - 5}명`}
+      {all && <span className="text-zinc-500">부서 전체(완료 때 고정) · </span>}
+      <b className="font-semibold">{names.length}명</b> —{" "}
+      {open ? names.join(", ") : names.slice(0, 4).join(", ")}
+      {names.length > 4 && (
+        <button type="button" className="ml-1 font-medium text-brand-600" onClick={() => setOpen((o) => !o)}>
+          {open ? "접기" : `외 ${names.length - 4}명`}
         </button>
       )}
     </span>
@@ -184,35 +239,26 @@ function Targets({ names, all }: { names: string[]; all: boolean }) {
 
 function DueRow({
   dueAt,
-  status,
   canEdit,
   required,
   onSave,
 }: {
   dueAt: number | null;
-  status: PostView["post"]["status"];
   canEdit: boolean;
   required: boolean;
   onSave: (dueAt: number | null) => void;
 }) {
   const [editing, setEditing] = useState(false);
-  const init = toInputs(dueAt);
-  const [date, setDate] = useState(init.date);
-  const [time, setTime] = useState(init.time);
+  const [date, setDate] = useState("");
+  const [time, setTime] = useState("");
   if (!editing) {
     return (
       <span className="inline-flex flex-wrap items-center gap-2">
-        {dueAt != null ? (
-          <>
-            {formatDue(dueAt)} <DueBadge dueAt={dueAt} status={status} />
-          </>
-        ) : (
-          <span className="text-slate-500">없음</span>
-        )}
+        {dueAt != null ? formatDue(dueAt) : <span className="text-zinc-500">없음</span>}
         {canEdit && (
           <button
             type="button"
-            className="text-blue-700 underline"
+            className="text-[13px] font-medium text-brand-600 hover:text-brand-800"
             onClick={() => {
               const v = toInputs(dueAt);
               setDate(v.date);
@@ -228,23 +274,24 @@ function DueRow({
   }
   const next = fromInputs(date, time);
   return (
-    <span className="inline-flex flex-wrap items-center gap-2">
+    <span className="mt-1 flex flex-wrap items-center gap-2">
       <input
         type="date"
         value={date}
         onChange={(e) => setDate(e.target.value)}
         aria-label="마감 날짜"
-        className={inputBase + " w-40"}
+        className={inputBase + " h-9 w-40"}
       />
       <input
         type="time"
         value={time}
         onChange={(e) => setTime(e.target.value)}
         aria-label="마감 시각"
-        className={inputBase + " w-32"}
+        className={inputBase + " h-9 w-32"}
       />
       <Button
         variant="primary"
+        size="sm"
         disabled={required && next == null}
         onClick={() => {
           onSave(next);
@@ -253,46 +300,73 @@ function DueRow({
       >
         저장
       </Button>
-      <Button onClick={() => setEditing(false)}>취소</Button>
+      <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>
+        취소
+      </Button>
     </span>
   );
 }
 
-function Menu({
-  id,
-  status,
-  onAct,
-}: {
-  id: number;
-  status: string;
-  onAct: (a: { method: "POST" | "PATCH" | "DELETE"; path: string; body?: unknown }) => void;
-}) {
+function Actions({ id, status, onAct }: { id: number; status: string; onAct: (a: Act) => void }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [open]);
+  const toggleDone = () =>
+    onAct({ method: "POST", path: "/status", body: { status: status === "open" ? "done" : "open" } });
+  const trash = () => {
+    if (window.confirm("이 글을 휴지통으로 옮길까요? 30일 안에는 되살릴 수 있어요."))
+      onAct({ method: "DELETE", path: "" });
+  };
   return (
-    <div className="flex flex-wrap gap-2">
-      <Link
-        to={`/posts/${id}/edit`}
-        className="inline-flex items-center rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
-      >
-        수정
+    <div ref={ref} className="relative flex items-center gap-2">
+      <Link to={`/posts/${id}/edit`} className={buttonClass("secondary", "sm")}>
+        <Pencil size={14} /> 수정
       </Link>
-      {status === "open" ? (
-        <Button onClick={() => onAct({ method: "POST", path: "/status", body: { status: "done" } })}>
-          완료 처리
+      <span className="hidden sm:contents">
+        <Button size="sm" onClick={toggleDone}>
+          {status === "open" ? <CheckCircle2 size={14} /> : <RotateCcw size={14} />}
+          {status === "open" ? "완료 처리" : "다시 열기"}
         </Button>
-      ) : (
-        <Button onClick={() => onAct({ method: "POST", path: "/status", body: { status: "open" } })}>
-          다시 열기
-        </Button>
-      )}
+      </span>
       <Button
-        variant="danger"
-        onClick={() => {
-          if (window.confirm("이 글을 휴지통으로 옮길까요? 30일 안에는 되살릴 수 있어요."))
-            onAct({ method: "DELETE", path: "" });
-        }}
+        size="sm"
+        variant="ghost"
+        aria-label="더 보기"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
       >
-        삭제
+        <MoreHorizontal size={18} />
       </Button>
+      {open && (
+        <div className="absolute top-full right-0 z-10 mt-2 w-44 rounded-xl bg-white p-1.5 shadow-xl ring-1 ring-zinc-900/10">
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(false);
+              toggleDone();
+            }}
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-sm text-zinc-700 hover:bg-zinc-50 sm:hidden"
+          >
+            {status === "open" ? <CheckCircle2 size={16} /> : <RotateCcw size={16} />}
+            {status === "open" ? "완료 처리" : "다시 열기"}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(false);
+              trash();
+            }}
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-sm text-red-600 hover:bg-red-50"
+          >
+            <Trash2 size={16} /> 삭제
+          </button>
+        </div>
+      )}
     </div>
   );
 }

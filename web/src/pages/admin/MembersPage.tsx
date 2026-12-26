@@ -3,7 +3,9 @@ import { useState } from "react";
 import { useSearchParams } from "react-router";
 
 import { api, ApiError, send, type Member, type MemberInput } from "../../api/client";
-import { Button, Card, inputClass } from "../../components/ui";
+import { Download, FileSpreadsheet, Upload, UserPlus } from "lucide-react";
+
+import { Avatar, Badge, Button, buttonClass, Card, inputClass } from "../../components/ui";
 import { useMe } from "../../hooks/useMe";
 import { matches } from "../../lib/format";
 import { ImportDialog } from "./ImportDialog";
@@ -52,26 +54,28 @@ export function MembersPage() {
             <a
               href="/api/members/template.xlsx"
               download="부서원_명단_양식.xlsx"
-              className="rounded-md px-2 py-1.5 text-sm text-blue-700 underline hover:bg-blue-50"
+              className={buttonClass("ghost", "md")}
             >
-              빈 양식
+              <FileSpreadsheet size={16} /> 빈 양식
             </a>
             <a
               href="/api/members/export.xlsx"
               download={`부서원_명단_${today()}.xlsx`}
-              className="rounded-md px-2 py-1.5 text-sm text-blue-700 underline hover:bg-blue-50"
+              className={buttonClass("ghost", "md")}
             >
-              지금 명단 내려받기
+              <Download size={16} /> 명단 내려받기
             </a>
-            <Button onClick={() => setImporting(true)}>엑셀 올리기</Button>
+            <Button onClick={() => setImporting(true)}>
+              <Upload size={16} /> 엑셀 올리기
+            </Button>
             <Button variant="primary" onClick={() => setAdding(true)} disabled={adding}>
-              + 추가
+              <UserPlus size={16} /> 추가
             </Button>
           </div>
         }
       >
         {me?.setup && adminCount === 0 && all.length > 0 && (
-          <p className="mb-3 rounded-md bg-amber-50 p-2 text-sm text-amber-900">
+          <p className="mb-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-600/15 ring-inset">
             관리자로 지정된 사람이 없어요. '관리자' 칸을 체크해 한 명 이상 지정해 주세요.
           </p>
         )}
@@ -84,7 +88,7 @@ export function MembersPage() {
             onChange={(e) => setQuery(e.target.value)}
             aria-label="찾기"
           />
-          <label className="flex items-center gap-1.5 text-sm text-slate-600">
+          <label className="flex items-center gap-1.5 text-sm text-zinc-600">
             <input
               type="checkbox"
               checked={showInactive}
@@ -96,10 +100,10 @@ export function MembersPage() {
 
         {adding && <AddForm onDone={() => setAdding(false)} onSaved={refresh} />}
 
-        {list.isPending && <p className="text-sm text-slate-500">불러오는 중…</p>}
+        {list.isPending && <p className="text-sm text-zinc-500">불러오는 중…</p>}
         {list.isError && <p className="text-sm text-red-700">{list.error.message}</p>}
         {list.data && all.length === 0 && (
-          <p className="py-6 text-center text-sm text-slate-500">
+          <p className="py-6 text-center text-sm text-zinc-500">
             아직 명단이 없어요. <b>빈 양식</b>을 내려받아 채운 뒤 <b>엑셀 올리기</b>를 눌러 주세요.
           </p>
         )}
@@ -108,8 +112,8 @@ export function MembersPage() {
         {shown.length > 0 && (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead className="text-left text-slate-500">
-                <tr className="border-b border-slate-200">
+              <thead className="text-left text-xs text-zinc-500">
+                <tr className="border-b border-zinc-200">
                   <th className="py-2 pr-3 font-medium">이름</th>
                   <th className="py-2 pr-3 font-medium">ID</th>
                   <th className="py-2 pr-3 font-medium">IP</th>
@@ -125,23 +129,25 @@ export function MembersPage() {
                   ) : (
                     <tr
                       key={m.id}
-                      className={"border-b border-slate-100 " + (m.active ? "" : "text-slate-400")}
+                      className={"border-b border-zinc-100 " + (m.active ? "" : "text-zinc-400")}
                     >
-                      <td className="py-1.5 pr-3 whitespace-nowrap">
-                        {m.name}
+                      <td className="py-2.5 pr-3 whitespace-nowrap">
+                        <span className="inline-flex items-center gap-2.5 font-medium text-zinc-900">
+                          <Avatar name={m.name} size="sm" />
+                          {m.name}
+                        </span>
                         {!m.active && <span className="ml-1.5 text-xs">(비활성)</span>}
-                        {me?.member?.id === m.id && (
-                          <span className="ml-1.5 rounded bg-slate-100 px-1 text-xs text-slate-600">나</span>
-                        )}
+                        {me?.member?.id === m.id && <Badge className="ml-1.5">나</Badge>}
                       </td>
                       <td className="py-1.5 pr-3">{m.id}</td>
-                      <td className="py-1.5 pr-3 font-mono">
-                        {m.ip || <span className="text-slate-400">없음</span>}
+                      <td className="py-1.5 pr-3 font-mono text-[13px] text-zinc-600">
+                        {m.ip || <span className="text-zinc-400">없음</span>}
                       </td>
                       <td className="py-1.5 pr-3">{m.group}</td>
                       <td className="py-1.5 pr-3 text-center">
                         <input
                           type="checkbox"
+                          className="h-4 w-4 accent-brand-600"
                           aria-label={`${m.name} 관리자`}
                           checked={m.isAdmin || m.configAdmin}
                           disabled={!m.active || m.configAdmin || update.isPending}
@@ -173,7 +179,7 @@ export function MembersPage() {
           </div>
         )}
         {list.data && all.length > 0 && shown.length === 0 && (
-          <p className="py-4 text-center text-sm text-slate-500">찾는 사람이 없어요.</p>
+          <p className="py-4 text-center text-sm text-zinc-500">찾는 사람이 없어요.</p>
         )}
       </Card>
 
@@ -205,7 +211,7 @@ function AddForm({ onDone, onSaved }: { onDone: () => void; onSaved: () => void 
 
   return (
     <form
-      className="mb-4 rounded-lg border border-blue-200 bg-blue-50/50 p-3"
+      className="mb-4 rounded-xl bg-brand-50/60 p-4 ring-1 ring-brand-600/10 ring-inset"
       onSubmit={(e) => {
         e.preventDefault();
         create.mutate();
@@ -247,11 +253,11 @@ function EditRow({ m, onDone, onSaved }: { m: Member; onDone: () => void; onSave
   };
 
   return (
-    <tr className="border-b border-slate-100 bg-blue-50/40">
+    <tr className="border-b border-zinc-100 bg-brand-50/40">
       <td className="py-1.5 pr-2">
         <input className={inputClass} value={v.name} onChange={set("name")} aria-label="이름" autoFocus />
       </td>
-      <td className="py-1.5 pr-2 text-slate-500" title="ID는 바꿀 수 없어요">
+      <td className="py-1.5 pr-2 text-zinc-500" title="ID는 바꿀 수 없어요">
         {m.id}
       </td>
       <td className="py-1.5 pr-2">

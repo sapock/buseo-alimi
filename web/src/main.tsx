@@ -25,7 +25,7 @@ const PostFormPage = lazy(() =>
   import("./pages/posts/PostFormPage").then((m) => ({ default: m.PostFormPage })),
 );
 
-const loading = <p className="text-sm text-slate-500">불러오는 중…</p>;
+const loading = <p className="text-sm text-zinc-500">불러오는 중…</p>;
 
 const queryClient = new QueryClient({
   defaultOptions: {

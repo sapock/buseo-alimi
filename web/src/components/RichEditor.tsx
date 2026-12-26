@@ -6,6 +6,37 @@ import { TableCell, TableHeader, TableKit } from "@tiptap/extension-table";
 import { BackgroundColor, Color, TextStyle } from "@tiptap/extension-text-style";
 import TextAlign from "@tiptap/extension-text-align";
 
+import {
+  AlertTriangle,
+  AlignCenter,
+  AlignLeft,
+  AlignRight,
+  Baseline,
+  BetweenHorizontalStart,
+  BetweenVerticalStart,
+  Bold,
+  ChevronDown,
+  Columns3,
+  Heading2,
+  Heading3,
+  Highlighter,
+  ImagePlus,
+  Italic,
+  Link2,
+  List,
+  ListOrdered,
+  Loader2,
+  PaintBucket,
+  Quote,
+  Redo2,
+  Rows3,
+  Strikethrough,
+  Table2,
+  Trash2,
+  Underline as UnderlineIcon,
+  Undo2,
+} from "lucide-react";
+
 import { uploadImage } from "../api/client";
 
 // 표 칸 배경색(메일 표의 색 칸을 살린다).
@@ -100,7 +131,7 @@ export function RichEditor({
     ],
     content: initialHtml,
     editorProps: {
-      attributes: { class: "tiptap prose-body px-3 py-2", "aria-label": "본문" },
+      attributes: { class: "tiptap", "aria-label": "본문" },
       handlePaste(_view, event) {
         const cd = event.clipboardData;
         if (!cd) return false;
@@ -159,7 +190,7 @@ export function RichEditor({
   }, [editor]);
 
   return (
-    <div className="rounded-lg border border-slate-300 bg-white focus-within:border-blue-500">
+    <div className="surface overflow-visible transition focus-within:ring-2 focus-within:ring-brand-500/60">
       {editor && <Toolbar editor={editor} onImage={() => fileRef.current?.click()} />}
       <input
         ref={fileRef}
@@ -173,17 +204,24 @@ export function RichEditor({
           void insertFiles(files);
         }}
       />
-      <div ref={boxRef}>
+      <div ref={boxRef} className="prose-body px-5 py-4 sm:px-6">
         <EditorContent editor={editor} />
       </div>
       {(uploading > 0 || uploadError || broken > 0) && (
-        <div className="space-y-1 border-t border-slate-200 px-3 py-2 text-sm">
-          {uploading > 0 && <p className="text-slate-600">이미지 올리는 중… ({uploading})</p>}
-          {uploadError && <p className="text-red-700">이미지를 올리지 못했어요: {uploadError}</p>}
+        <div className="space-y-1.5 border-t border-zinc-100 px-5 py-3 text-[13px] sm:px-6">
+          {uploading > 0 && (
+            <p className="flex items-center gap-2 text-zinc-600">
+              <Loader2 size={14} className="animate-spin" /> 이미지 올리는 중… ({uploading})
+            </p>
+          )}
+          {uploadError && <p className="text-red-600">이미지를 올리지 못했어요: {uploadError}</p>}
           {broken > 0 && (
-            <p className="text-amber-800">
-              ⚠ 열리지 않는 이미지 {broken}개(빨간 점선). 사내 메일 안의 이미지는 알리미가 가져오지 못할 수
-              있어요 — 메일에서 이미지를 <b>오른쪽 클릭 → 이미지 복사</b>한 뒤 여기에 붙여 넣어 주세요.
+            <p className="flex gap-2 text-amber-800">
+              <AlertTriangle size={15} className="mt-0.5 shrink-0" />
+              <span>
+                열리지 않는 이미지 {broken}개(빨간 점선). 사내 메일 안의 이미지는 알리미가 가져오지 못할 수
+                있어요 — 메일에서 이미지를 <b>오른쪽 클릭 → 이미지 복사</b>한 뒤 여기에 붙여 넣어 주세요.
+              </span>
             </p>
           )}
         </div>
@@ -222,101 +260,102 @@ function Toolbar({ editor, onImage }: { editor: Editor; onImage: () => void }) {
     else c().extendMarkRange("link").setLink({ href: url.trim() }).run();
   };
 
+  const I = { size: 17, strokeWidth: 2 };
   return (
-    <div className="sticky top-14 z-[5] flex flex-wrap items-center gap-0.5 rounded-t-lg border-b border-slate-200 bg-slate-50 px-1.5 py-1">
+    <div className="sticky top-16 z-[5] flex items-center gap-0.5 overflow-x-auto rounded-t-2xl border-b border-zinc-100 bg-white/95 px-2 py-1.5 backdrop-blur [scrollbar-width:none] sm:flex-wrap">
       <Btn on={s.bold} title="굵게 (Ctrl+B)" onClick={() => c().toggleBold().run()}>
-        <b>B</b>
+        <Bold {...I} />
       </Btn>
       <Btn on={s.italic} title="기울임 (Ctrl+I)" onClick={() => c().toggleItalic().run()}>
-        <i>I</i>
+        <Italic {...I} />
       </Btn>
       <Btn on={s.underline} title="밑줄 (Ctrl+U)" onClick={() => c().toggleUnderline().run()}>
-        <u>U</u>
+        <UnderlineIcon {...I} />
       </Btn>
       <Btn on={s.strike} title="취소선" onClick={() => c().toggleStrike().run()}>
-        <s>S</s>
+        <Strikethrough {...I} />
       </Btn>
       <Sep />
       <Palette
         label="글자색"
-        swatch="A"
+        icon={<Baseline {...I} />}
         colors={TEXT_COLORS}
         onPick={(v) => (v ? c().setColor(v).run() : c().unsetColor().run())}
       />
       <Palette
         label="형광펜"
-        swatch="▮"
+        icon={<Highlighter {...I} />}
         colors={BG_COLORS}
         onPick={(v) => (v ? c().setBackgroundColor(v).run() : c().unsetBackgroundColor().run())}
       />
       <Sep />
       <Btn on={s.h2} title="큰 제목" onClick={() => c().toggleHeading({ level: 2 }).run()}>
-        제목
+        <Heading2 {...I} />
       </Btn>
       <Btn on={s.h3} title="작은 제목" onClick={() => c().toggleHeading({ level: 3 }).run()}>
-        소제목
+        <Heading3 {...I} />
       </Btn>
       <Btn on={s.bullet} title="글머리 목록" onClick={() => c().toggleBulletList().run()}>
-        • 목록
+        <List {...I} />
       </Btn>
       <Btn on={s.ordered} title="번호 목록" onClick={() => c().toggleOrderedList().run()}>
-        1. 목록
+        <ListOrdered {...I} />
       </Btn>
       <Btn on={s.quote} title="인용" onClick={() => c().toggleBlockquote().run()}>
-        ❝
+        <Quote {...I} />
       </Btn>
       <Sep />
       <Btn on={s.left} title="왼쪽 정렬" onClick={() => c().setTextAlign("left").run()}>
-        ⇤
+        <AlignLeft {...I} />
       </Btn>
       <Btn on={s.center} title="가운데 정렬" onClick={() => c().setTextAlign("center").run()}>
-        ↔
+        <AlignCenter {...I} />
       </Btn>
       <Btn on={s.right} title="오른쪽 정렬" onClick={() => c().setTextAlign("right").run()}>
-        ⇥
+        <AlignRight {...I} />
       </Btn>
       <Sep />
       <Btn on={s.link} title="링크" onClick={setLink}>
-        🔗 링크
+        <Link2 {...I} />
       </Btn>
       <Btn title="이미지 넣기" onClick={onImage}>
-        🖼 이미지
+        <ImagePlus {...I} />
       </Btn>
       <Btn title="표 넣기" onClick={() => c().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}>
-        ▦ 표
+        <Table2 {...I} />
       </Btn>
       {s.table && (
         <>
           <Sep />
           <Btn title="아래에 줄 넣기" onClick={() => c().addRowAfter().run()}>
-            +줄
+            <BetweenHorizontalStart {...I} />
           </Btn>
           <Btn title="오른쪽에 칸 넣기" onClick={() => c().addColumnAfter().run()}>
-            +칸
+            <BetweenVerticalStart {...I} />
           </Btn>
           <Btn title="줄 지우기" onClick={() => c().deleteRow().run()}>
-            −줄
+            <Rows3 {...I} className="text-red-500" />
           </Btn>
           <Btn title="칸 지우기" onClick={() => c().deleteColumn().run()}>
-            −칸
+            <Columns3 {...I} className="text-red-500" />
           </Btn>
           <Palette
             label="칸 색"
-            swatch="■"
+            icon={<PaintBucket {...I} />}
             colors={BG_COLORS}
             onPick={(v) => c().setCellAttribute("backgroundColor", v).run()}
           />
           <Btn title="표 지우기" onClick={() => c().deleteTable().run()}>
-            표 삭제
+            <Trash2 {...I} className="text-red-500" />
           </Btn>
         </>
       )}
       <Sep />
       <Btn title="되돌리기 (Ctrl+Z)" onClick={() => c().undo().run()}>
-        ↶
+        <Undo2 {...I} />
       </Btn>
       <Btn title="다시 하기 (Ctrl+Y)" onClick={() => c().redo().run()}>
-        ↷
+        <Redo2 {...I} />
       </Btn>
     </div>
   );
@@ -341,7 +380,7 @@ function Btn({
       aria-pressed={on}
       onMouseDown={(e) => e.preventDefault()}
       onClick={onClick}
-      className={`min-w-8 rounded px-1.5 py-1 text-sm ${on ? "bg-blue-100 text-blue-800" : "text-slate-700 hover:bg-slate-200"}`}
+      className={`inline-flex h-8 min-w-8 shrink-0 items-center justify-center gap-0.5 rounded-lg px-1.5 transition ${on ? "bg-brand-50 text-brand-700" : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900"}`}
     >
       {children}
     </button>
@@ -349,29 +388,40 @@ function Btn({
 }
 
 function Sep() {
-  return <span className="mx-1 h-5 w-px bg-slate-300" />;
+  return <span className="mx-1 h-5 w-px shrink-0 bg-zinc-200" />;
 }
 
 function Palette({
   label,
-  swatch,
+  icon,
   colors,
   onPick,
 }: {
   label: string;
-  swatch: string;
+  icon: React.ReactNode;
   colors: readonly (readonly [string, string])[];
   onPick: (v: string | null) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState({ left: 0, top: 0 });
   return (
-    <div className="relative">
-      <Btn title={label} onClick={() => setOpen((o) => !o)}>
-        {swatch} ▾
+    <div ref={ref} className="shrink-0">
+      <Btn
+        title={label}
+        onClick={() => {
+          const r = ref.current?.getBoundingClientRect();
+          if (r) setPos({ left: Math.min(r.left, window.innerWidth - 260), top: r.bottom + 6 });
+          setOpen((o) => !o);
+        }}
+      >
+        {icon}
+        <ChevronDown size={12} className="text-zinc-400" />
       </Btn>
       {open && (
         <div
-          className="absolute left-0 top-full z-10 mt-1 flex gap-1 rounded-md border border-slate-200 bg-white p-1.5 shadow-lg"
+          className="fixed z-30 flex flex-wrap gap-1.5 rounded-xl bg-white p-2 shadow-xl ring-1 ring-zinc-900/10"
+          style={pos}
           onMouseLeave={() => setOpen(false)}
         >
           {colors.map(([name, v]) => (
@@ -385,7 +435,7 @@ function Palette({
                 onPick(v);
                 setOpen(false);
               }}
-              className="h-6 w-6 rounded border border-slate-300"
+              className="h-7 w-7 rounded-full ring-1 ring-zinc-900/10 ring-inset transition hover:scale-110"
               style={{ background: v }}
             />
           ))}
@@ -397,7 +447,7 @@ function Palette({
               onPick(null);
               setOpen(false);
             }}
-            className="h-6 rounded border border-slate-300 px-1 text-xs text-slate-600"
+            className="h-7 rounded-full px-2.5 text-xs font-medium text-zinc-600 ring-1 ring-zinc-200 ring-inset hover:bg-zinc-50"
           >
             없음
           </button>

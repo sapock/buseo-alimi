@@ -1,13 +1,20 @@
+import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { NavLink, Outlet, useLocation } from "react-router";
+import { Link, NavLink, Outlet, useLocation } from "react-router";
+import { Bell, ChevronDown, Home, LogIn, PenSquare, Settings, ShieldCheck } from "lucide-react";
 
 import { useEvents } from "../hooks/useEvents";
 import { useMe } from "../hooks/useMe";
 import { LoginPage } from "../pages/LoginPage";
+import { Avatar, buttonClass, cx } from "./ui";
 
 const navClass = ({ isActive }: { isActive: boolean }) =>
-  "rounded-md px-3 py-1.5 text-sm " +
-  (isActive ? "bg-blue-50 font-semibold text-blue-700" : "text-slate-600 hover:bg-slate-100");
+  cx(
+    "inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium transition-colors",
+    isActive
+      ? "bg-zinc-900/[0.05] text-zinc-900"
+      : "text-zinc-500 hover:bg-zinc-900/[0.04] hover:text-zinc-900",
+  );
 
 /** 서버 알림을 받으면 관련 데이터만 다시 불러와요. */
 function useLiveInvalidation() {
@@ -25,6 +32,14 @@ function useLiveInvalidation() {
   });
 }
 
+export function Logo() {
+  return (
+    <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 text-white shadow-sm shadow-brand-600/30">
+      <Bell size={17} strokeWidth={2.4} />
+    </span>
+  );
+}
+
 export function Layout() {
   const me = useMe();
   const location = useLocation();
@@ -33,9 +48,10 @@ export function Layout() {
   const m = me.data;
   const known = !!m && (m.member !== null || m.setup);
   const onLogin = location.pathname === "/login";
+  const onForm = /^\/posts\/(new|\d+\/edit)$/.test(location.pathname);
 
   let main: React.ReactNode;
-  if (me.isPending) main = <p className="text-sm text-slate-500">확인하는 중…</p>;
+  if (me.isPending) main = <p className="text-sm text-zinc-500">확인하는 중…</p>;
   else if (me.isError)
     main = <p className="text-sm text-red-700">서버에 연결할 수 없어요: {me.error.message}</p>;
   else if (!known && !onLogin) main = <LoginPage />;
@@ -43,59 +59,147 @@ export function Layout() {
 
   return (
     <div className="min-h-screen">
-      <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/90 backdrop-blur">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
-          <NavLink to="/" className="flex items-center gap-2 text-lg font-bold">
-            <img src="/favicon.svg" alt="" className="h-7 w-7" />
-            부서 알리미
-          </NavLink>
+      <header className="sticky top-0 z-20 border-b border-zinc-900/[0.06] bg-white/80 backdrop-blur-xl">
+        <div className="mx-auto flex h-16 max-w-5xl items-center gap-2 px-4 sm:px-6">
+          <Link to="/" className="mr-3 flex items-center gap-2.5">
+            <Logo />
+            <span className="text-[17px] font-bold tracking-tight">부서 알리미</span>
+          </Link>
           {known && (
-            <nav className="flex gap-1">
+            <nav className="hidden gap-1 sm:flex">
               <NavLink to="/" end className={navClass}>
-                홈
+                <Home size={16} /> 홈
               </NavLink>
               {m.admin && (
                 <NavLink to="/admin" className={navClass}>
-                  관리
+                  <Settings size={16} /> 관리
                 </NavLink>
               )}
             </nav>
           )}
-          {m && <UserBox />}
+          <div className="ml-auto flex items-center gap-2">
+            {m?.member && !onForm && (
+              <span className="hidden sm:block">
+                <Link to="/posts/new" className={buttonClass("primary", "md")}>
+                  <PenSquare size={16} /> 새 글
+                </Link>
+              </span>
+            )}
+            {m && <UserMenu />}
+          </div>
         </div>
       </header>
       {m?.setup && (
-        <div className="border-b border-amber-200 bg-amber-50">
-          <p className="mx-auto max-w-5xl px-4 py-2 text-sm text-amber-900">
+        <div className="border-b border-amber-200/70 bg-amber-50">
+          <p className="mx-auto max-w-5xl px-4 py-2.5 text-sm text-amber-900 sm:px-6">
             <b>첫 설정 중</b> — 관리자가 아직 없어서 이 PC(공유PC)를 관리자로 보고 있어요. 부서원 명단을
             올리고 관리자를 한 명 이상 지정해 주세요.
           </p>
         </div>
       )}
-      <main className="mx-auto max-w-5xl px-4 py-6">{main}</main>
+      <main
+        className={cx("mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8", known && !onForm && "pb-28 sm:pb-8")}
+      >
+        {main}
+      </main>
+      {known && !onForm && <TabBar admin={m.admin} canWrite={!!m.member} />}
     </div>
   );
 }
 
-function UserBox() {
-  const { data: m } = useMe();
-  if (!m) return null;
+/** 휴대폰 아래쪽 탭. */
+function TabBar({ admin, canWrite }: { admin: boolean; canWrite: boolean }) {
+  const tab = ({ isActive }: { isActive: boolean }) =>
+    cx(
+      "flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-medium",
+      isActive ? "text-brand-600" : "text-zinc-500",
+    );
   return (
-    <div className="ml-auto flex items-center gap-3 text-sm">
-      {m.member ? (
-        <span>
-          <b>{m.member.name}</b>
-          <span className="text-slate-500"> ({m.member.id})</span>
+    <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-zinc-900/[0.06] bg-white/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl sm:hidden">
+      <div className="mx-auto flex max-w-md items-stretch">
+        <NavLink to="/" end className={tab}>
+          <Home size={22} /> 홈
+        </NavLink>
+        {canWrite && (
+          <NavLink to="/posts/new" aria-label="새 글" className="flex flex-1 items-center justify-center">
+            <span className="-mt-5 inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-600 text-white shadow-lg shadow-brand-600/30">
+              <PenSquare size={22} />
+            </span>
+          </NavLink>
+        )}
+        {admin ? (
+          <NavLink to="/admin" className={tab}>
+            <Settings size={22} /> 관리
+          </NavLink>
+        ) : (
+          <NavLink to="/login" className={tab}>
+            <LogIn size={22} /> 다른 ID
+          </NavLink>
+        )}
+      </div>
+    </nav>
+  );
+}
+
+function UserMenu() {
+  const { data: m } = useMe();
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const location = useLocation();
+  useEffect(() => setOpen(false), [location.pathname]);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [open]);
+  if (!m) return null;
+
+  if (!m.member) {
+    return (
+      <Link to="/login" className={buttonClass("secondary", "md")}>
+        <LogIn size={16} /> {m.setup ? "ID로 들어가기" : "들어가기"}
+      </Link>
+    );
+  }
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        aria-label="내 정보"
+        className="flex items-center gap-2 rounded-full py-1 pr-2 pl-1 transition hover:bg-zinc-900/[0.04]"
+      >
+        <Avatar name={m.member.name} />
+        <span className="hidden text-sm font-medium sm:inline">{m.member.name}</span>
+        <ChevronDown size={15} className="hidden text-zinc-400 sm:inline" />
+      </button>
+      {open && (
+        <div className="absolute right-0 mt-2 w-60 overflow-hidden rounded-xl bg-white p-1.5 shadow-xl ring-1 ring-zinc-900/10">
+          <div className="flex items-center gap-3 px-2.5 py-2">
+            <Avatar name={m.member.name} />
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold">{m.member.name}</p>
+              <p className="truncate text-xs text-zinc-500">
+                {m.member.id} · {m.via === "ip" ? "이 PC의 IP로 확인" : "ID로 들어옴"}
+              </p>
+            </div>
+          </div>
           {m.admin && (
-            <span className="ml-1.5 rounded bg-blue-100 px-1.5 py-0.5 text-xs text-blue-800">관리자</span>
+            <p className="mx-2.5 mb-1 inline-flex items-center gap-1 rounded-md bg-brand-50 px-1.5 py-0.5 text-xs font-medium text-brand-700">
+              <ShieldCheck size={13} /> 관리자
+            </p>
           )}
-        </span>
-      ) : (
-        <span className="text-slate-500">{m.setup ? "공유PC (첫 설정)" : "아직 모르는 PC"}</span>
+          <div className="my-1 h-px bg-zinc-100" />
+          <Link
+            to="/login"
+            className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm text-zinc-700 hover:bg-zinc-50"
+          >
+            <LogIn size={16} className="text-zinc-400" /> 다른 ID로 들어가기
+          </Link>
+        </div>
       )}
-      <NavLink to="/login" className="text-slate-500 underline hover:text-slate-800">
-        {m.member ? "다른 ID로" : "ID로 들어가기"}
-      </NavLink>
     </div>
   );
 }

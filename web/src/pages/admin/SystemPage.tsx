@@ -9,7 +9,7 @@ import { formatTime } from "../../lib/format";
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex gap-3 py-1.5 text-sm">
-      <dt className="w-28 shrink-0 text-slate-500">{label}</dt>
+      <dt className="w-28 shrink-0 text-zinc-500">{label}</dt>
       <dd className="min-w-0 break-all">{children}</dd>
     </div>
   );
@@ -42,13 +42,13 @@ export function SystemPage() {
     <div className="space-y-5">
       <div>
         <h1 className="text-xl font-bold">설치 확인</h1>
-        <p className="mt-1 text-sm text-slate-600">
+        <p className="mt-1 text-sm text-zinc-600">
           이 화면이 다른 PC에서도 열리고, 아래 '내 접속 IP'가 그 PC의 실제 IP와 같으면 설치가 잘 된 거예요.
         </p>
       </div>
 
       <Card title="서버 상태">
-        {health.isPending && <p className="text-sm text-slate-500">확인하는 중…</p>}
+        {health.isPending && <p className="text-sm text-zinc-500">확인하는 중…</p>}
         {health.isError && <Badge ok={false}>서버에 연결할 수 없어요: {String(health.error.message)}</Badge>}
         {health.data && (
           <dl>
@@ -69,7 +69,7 @@ export function SystemPage() {
         <dl>
           <Row label="내 접속 IP">
             <span className="font-mono">{who.data?.ip ?? "…"}</span>
-            <span className="ml-2 text-xs text-slate-500">
+            <span className="ml-2 text-xs text-zinc-500">
               (서버가 본 IP — 명단의 IP와 비교해 사람을 알아봐요)
             </span>
           </Row>
@@ -85,17 +85,17 @@ export function SystemPage() {
       <Card title="시험 화면">
         <ul className="space-y-2 text-sm">
           <li>
-            <Link to="/admin/paste" className="font-medium text-blue-700 underline">
+            <Link to="/admin/paste" className="font-medium text-brand-700 underline">
               메일 붙여넣기 시험
             </Link>{" "}
             — 사내 메일 본문을 붙여 표·서식·이미지가 어떻게 들어오는지 확인하고 보고서를 내려받아요.
           </li>
           <li>
-            <Link to="/admin/sse" className="font-medium text-blue-700 underline">
+            <Link to="/admin/sse" className="font-medium text-brand-700 underline">
               실시간 알림 시험
             </Link>{" "}
             — 두 PC(또는 두 창)에서 열어 한쪽에서 보낸 메시지가 다른 쪽에 바로 뜨는지 확인해요. 서버를{" "}
-            <code className="rounded bg-slate-100 px-1">--dev</code>로 실행해야 해요.
+            <code className="rounded bg-zinc-100 px-1">--dev</code>로 실행해야 해요.
           </li>
         </ul>
       </Card>
