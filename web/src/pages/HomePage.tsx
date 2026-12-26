@@ -2,6 +2,7 @@ import { Link } from "react-router";
 
 import { Card } from "../components/ui";
 import { useMe } from "../hooks/useMe";
+import { PostList } from "./posts/PostListPage";
 
 export function HomePage() {
   const { data: me } = useMe();
@@ -31,14 +32,24 @@ export function HomePage() {
   }
 
   return (
-    <div className="space-y-5">
-      <h1 className="text-2xl font-bold">안녕하세요, {me.member?.name}님</h1>
-      <Card title="준비 중">
-        <p className="text-sm text-slate-600">
-          공지·Todo 글 목록은 다음 단계(2단계)에서 이 자리에 생겨요.
-          {me.via === "ip" && " 지금은 이 PC의 IP로 알아봤어요."}
-        </p>
-      </Card>
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-xl font-bold">안녕하세요, {me.member?.name}님</h1>
+        {me.member && (
+          <Link
+            to="/posts/new"
+            className="inline-flex items-center rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+          >
+            + 새 글
+          </Link>
+        )}
+      </div>
+      <PostList />
+      <p className="text-right text-sm">
+        <Link to="/trash" className="text-slate-500 underline">
+          휴지통
+        </Link>
+      </p>
     </div>
   );
 }

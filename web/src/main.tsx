@@ -13,10 +13,16 @@ import { IdLoginsPage } from "./pages/admin/IdLoginsPage";
 import { MembersPage } from "./pages/admin/MembersPage";
 import { SseSpikePage } from "./pages/admin/SseSpikePage";
 import { SystemPage } from "./pages/admin/SystemPage";
+import { PostDetailPage } from "./pages/posts/PostDetailPage";
+import { TrashPage } from "./pages/posts/PostListPage";
 
 // 편집기(TipTap)는 무거워서 그 화면을 열 때만 불러온다.
 const PasteSpikePage = lazy(() =>
   import("./pages/admin/PasteSpikePage").then((m) => ({ default: m.PasteSpikePage })),
+);
+
+const PostFormPage = lazy(() =>
+  import("./pages/posts/PostFormPage").then((m) => ({ default: m.PostFormPage })),
 );
 
 const loading = <p className="text-sm text-slate-500">불러오는 중…</p>;
@@ -35,6 +41,24 @@ createRoot(document.getElementById("root")!).render(
           <Route element={<Layout />}>
             <Route index element={<HomePage />} />
             <Route path="login" element={<LoginPage />} />
+            <Route
+              path="posts/new"
+              element={
+                <Suspense fallback={loading}>
+                  <PostFormPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="posts/:id/edit"
+              element={
+                <Suspense fallback={loading}>
+                  <PostFormPage />
+                </Suspense>
+              }
+            />
+            <Route path="posts/:id" element={<PostDetailPage />} />
+            <Route path="trash" element={<TrashPage />} />
             <Route path="admin" element={<AdminLayout />}>
               <Route index element={<Navigate to="members" replace />} />
               <Route path="members" element={<MembersPage />} />

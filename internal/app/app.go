@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -20,6 +21,8 @@ import (
 	"github.com/sapock/buseo-alimi/internal/httpapi"
 	"github.com/sapock/buseo-alimi/internal/members"
 	"github.com/sapock/buseo-alimi/internal/netinfo"
+	"github.com/sapock/buseo-alimi/internal/posts"
+	"github.com/sapock/buseo-alimi/internal/uploads"
 	"github.com/sapock/buseo-alimi/internal/webui"
 	"github.com/sapock/buseo-alimi/internal/winsvc"
 )
@@ -100,6 +103,8 @@ func Run(ctx context.Context, cfg config.Config, opt Options) error {
 	handler := httpapi.New(httpapi.Deps{
 		DB: conn, Hub: hub, Web: webui.FS(), Version: buildinfo.Version, Started: started, Dev: opt.Dev,
 		Auth: authSvc, Members: store,
+		Posts:   &posts.Store{DB: conn},
+		Uploads: &uploads.Store{Dir: filepath.Join(cfg.DataDir, "uploads"), DB: conn},
 	})
 
 	// SSE 같은 긴 요청은 baseCtx가 끝나면 함께 끝난다. Shutdown만으로는 끝나지 않기 때문이다.

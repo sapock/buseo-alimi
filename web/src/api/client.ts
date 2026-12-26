@@ -136,3 +136,98 @@ export interface IdLogin {
   ip: string;
   userAgent: string;
 }
+
+// ── 글(2단계) ──
+
+export type Category = "notice" | "todo";
+export type PostStatus = "open" | "done" | "archived" | "trashed";
+export type BodyFormat = "html" | "md";
+
+export interface Person {
+  id: string;
+  name: string;
+  active: boolean;
+}
+
+export interface PostLink {
+  label: string;
+  url: string;
+}
+
+export interface Post {
+  id: number;
+  category: Category;
+  title: string;
+  bodyFormat: BodyFormat;
+  bodySource: string;
+  bodyHtml: string;
+  author: Person | null;
+  dueAt: number | null;
+  targetType: "all" | "selected";
+  targets: Person[];
+  editors: Person[];
+  links: PostLink[];
+  status: PostStatus;
+  source: "manual" | "merge_master";
+  createdAt: number;
+  updatedAt: number;
+  doneAt: number | null;
+  trashedAt: number | null;
+}
+
+export interface PostSummary {
+  id: number;
+  category: Category;
+  title: string;
+  author: Person | null;
+  dueAt: number | null;
+  targetType: "all" | "selected";
+  status: PostStatus;
+  createdAt: number;
+  updatedAt: number;
+  trashedAt: number | null;
+  mine: boolean;
+}
+
+export interface PostView {
+  post: Post;
+  canEdit: boolean;
+  isTarget: boolean;
+}
+
+export interface FailedImage {
+  src: string;
+  reason: string;
+}
+
+export interface SaveResult extends PostView {
+  failedImages: FailedImage[];
+}
+
+export interface PostInput {
+  category: Category;
+  title: string;
+  bodyFormat: BodyFormat;
+  bodySource: string;
+  dueAt: number | null;
+  targetType: "all" | "selected";
+  targets: string[];
+  editors: string[];
+  links: PostLink[];
+}
+
+export interface Upload {
+  name: string;
+  url: string;
+  mime: string;
+  size: number;
+  width: number;
+  height: number;
+}
+
+/** 이미지 파일을 서버에 올린다. */
+export function uploadImage(file: Blob, name = "image.png") {
+  const fd = new FormData();
+  fd.append("file", file, name);
+  return api<Upload>("/api/uploads", { method: "POST", body: fd });
+}

@@ -18,6 +18,8 @@ import (
 	"github.com/sapock/buseo-alimi/internal/auth"
 	"github.com/sapock/buseo-alimi/internal/events"
 	"github.com/sapock/buseo-alimi/internal/members"
+	"github.com/sapock/buseo-alimi/internal/posts"
+	"github.com/sapock/buseo-alimi/internal/uploads"
 )
 
 // Deps는 핸들러가 쓰는 것들이다.
@@ -32,6 +34,8 @@ type Deps struct {
 
 	Auth    *auth.Service
 	Members *members.Store
+	Posts   *posts.Store
+	Uploads *uploads.Store
 }
 
 // New는 전체 라우터를 만든다.
@@ -63,6 +67,17 @@ func New(d Deps) http.Handler {
 				m.Get("/members", h.listMembers)
 				// 실시간 알림 시험(관리 › 실시간 시험). 설치한 서비스에서도 시험할 수 있게 부서원이면 쓸 수 있다.
 				m.Post("/test/broadcast", d.testBroadcast)
+
+				m.Get("/posts", h.listPosts)
+				m.Post("/posts", h.createPost)
+				m.Get("/posts/{id}", h.getPost)
+				m.Put("/posts/{id}", h.updatePost)
+				m.Delete("/posts/{id}", h.trashPost)
+				m.Patch("/posts/{id}/due", h.setDue)
+				m.Post("/posts/{id}/status", h.setStatus)
+				m.Post("/posts/{id}/restore", h.restorePost)
+				m.Post("/uploads", h.upload)
+				m.Post("/content/preview", h.preview)
 			})
 
 			// 관리자만
@@ -93,6 +108,9 @@ func New(d Deps) http.Handler {
 		})
 	})
 
+	if d.Uploads != nil {
+		r.Get("/uploads/*", d.Uploads.ServeHTTP)
+	}
 	r.Handle("/*", spaHandler(d.Web))
 	return r
 }

@@ -13,6 +13,11 @@ const navClass = ({ isActive }: { isActive: boolean }) =>
 function useLiveInvalidation() {
   const qc = useQueryClient();
   useEvents((ev) => {
+    if (ev.type === "post.changed" || ev.type === "post.deleted") {
+      const id = (ev.data as { id?: number } | undefined)?.id;
+      qc.invalidateQueries({ queryKey: ["posts"] });
+      if (id != null) qc.invalidateQueries({ queryKey: ["post", id] });
+    }
     if (ev.type === "members.changed") {
       qc.invalidateQueries({ queryKey: ["members"] });
       qc.invalidateQueries({ queryKey: ["me"] });

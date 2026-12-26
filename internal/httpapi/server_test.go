@@ -17,6 +17,8 @@ import (
 	"github.com/sapock/buseo-alimi/internal/db"
 	"github.com/sapock/buseo-alimi/internal/events"
 	"github.com/sapock/buseo-alimi/internal/members"
+	"github.com/sapock/buseo-alimi/internal/posts"
+	"github.com/sapock/buseo-alimi/internal/uploads"
 )
 
 var testWeb = fstest.MapFS{
@@ -50,6 +52,7 @@ func newTestEnv(t *testing.T, dev bool, admins ...string) *testEnv {
 	srv := httptest.NewServer(New(Deps{
 		DB: conn, Hub: events.NewHub(), Web: testWeb, Version: "test", Started: time.Now(), Dev: dev,
 		Auth: a, Members: store,
+		Posts: &posts.Store{DB: conn}, Uploads: &uploads.Store{Dir: filepath.Join(t.TempDir(), "up"), DB: conn},
 	}))
 	t.Cleanup(srv.Close)
 	return &testEnv{Server: srv, DB: conn, Members: store}
