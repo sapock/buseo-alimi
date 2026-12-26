@@ -1,65 +1,122 @@
 @import "tailwindcss";
+@import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 
 @theme {
   --font-sans:
-    "Pretendard", "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo", system-ui, -apple-system, "Segoe UI",
-    sans-serif;
+    "Pretendard Variable", "Pretendard", "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo", system-ui,
+    -apple-system, "Segoe UI", sans-serif;
+
+  /* 브랜드 색(쪽빛) */
+  --color-brand-50: #eef2ff;
+  --color-brand-100: #e0e7ff;
+  --color-brand-200: #c7d2fe;
+  --color-brand-300: #a5b4fc;
+  --color-brand-400: #818cf8;
+  --color-brand-500: #6366f1;
+  --color-brand-600: #4f46e5;
+  --color-brand-700: #4338ca;
+  --color-brand-800: #3730a3;
+  --color-brand-900: #312e81;
+
+  --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.04);
 }
 
 html,
 body {
-  @apply bg-slate-50 text-slate-900 antialiased;
+  @apply bg-zinc-50 text-zinc-900 antialiased;
+  font-feature-settings: "ss06";
+  letter-spacing: -0.01em;
 }
 
-/* 글 본문(붙여넣은 메일 포함)이 화면에서 읽기 좋게 보이도록 하는 기본 스타일 */
+/* 흰 면: 옅은 테두리 + 아주 옅은 그림자 */
+.surface {
+  @apply rounded-2xl bg-white shadow-xs ring-1 ring-zinc-900/[0.06];
+}
+
+/* 글 본문(붙여넣은 메일 포함)이 화면에서 읽기 좋게 */
 .prose-body {
-  @apply leading-relaxed text-[15px];
+  @apply text-[15px] leading-[1.75] text-zinc-800;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.prose-body > :first-child {
+  @apply mt-0;
 }
 .prose-body p {
-  @apply my-2;
+  @apply my-2.5;
 }
 .prose-body h1 {
-  @apply mt-4 mb-2 text-xl font-bold;
+  @apply mt-6 mb-2 text-xl font-bold tracking-tight text-zinc-900;
 }
 .prose-body h2 {
-  @apply mt-4 mb-2 text-lg font-bold;
+  @apply mt-6 mb-2 text-lg font-bold tracking-tight text-zinc-900;
 }
 .prose-body h3 {
-  @apply mt-3 mb-1 font-bold;
+  @apply mt-4 mb-1.5 font-semibold text-zinc-900;
 }
 .prose-body ul {
-  @apply my-2 list-disc pl-6;
+  @apply my-2.5 list-disc pl-6 marker:text-zinc-400;
 }
 .prose-body ol {
-  @apply my-2 list-decimal pl-6;
+  @apply my-2.5 list-decimal pl-6 marker:text-zinc-400;
+}
+.prose-body li {
+  @apply my-1;
 }
 .prose-body a {
-  @apply text-blue-700 underline;
+  @apply font-medium text-brand-600 underline decoration-brand-300 underline-offset-2 hover:decoration-brand-600;
 }
 .prose-body blockquote {
-  @apply my-2 border-l-4 border-slate-300 pl-3 text-slate-600;
+  @apply my-3 border-l-[3px] border-brand-200 pl-4 text-zinc-600;
+}
+.prose-body hr {
+  @apply my-6 border-zinc-200;
+}
+.prose-body code {
+  @apply rounded bg-zinc-100 px-1 py-0.5 text-[13px];
+}
+.prose-body pre {
+  @apply my-3 overflow-x-auto rounded-xl bg-zinc-900 p-4 text-[13px] text-zinc-100;
+}
+.prose-body pre code {
+  @apply bg-transparent p-0;
 }
 .prose-body table {
-  @apply my-3 border-collapse text-sm;
+  @apply my-4 border-separate border-spacing-0 overflow-hidden rounded-lg text-sm ring-1 ring-zinc-200;
 }
 .prose-body td,
 .prose-body th {
-  @apply border border-slate-300 px-2 py-1 align-top;
+  @apply border-r border-b border-zinc-200 px-3 py-2 align-top;
+}
+.prose-body tr > :last-child {
+  @apply border-r-0;
+}
+.prose-body tr:last-child > td,
+.prose-body tr:last-child > th {
+  @apply border-b-0;
 }
 .prose-body th {
-  @apply bg-slate-100 font-semibold;
+  @apply bg-zinc-50 text-left font-semibold text-zinc-700;
+}
+.prose-body td > p,
+.prose-body th > p {
+  @apply my-0;
 }
 .prose-body img {
-  @apply my-2 inline-block max-w-full rounded;
+  @apply my-2 inline-block h-auto max-w-full rounded-lg;
 }
 .prose-body img.img-broken {
-  @apply outline-2 outline-red-500 outline-dashed;
+  @apply min-h-8 min-w-8 outline-2 outline-red-400 outline-dashed;
 }
 
 /* TipTap 편집 영역 */
 .tiptap {
-  @apply min-h-60 outline-none;
+  @apply min-h-72 outline-none;
 }
 .tiptap .selectedCell {
-  @apply bg-blue-50;
+  @apply bg-brand-50;
+}
+.tiptap p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  @apply pointer-events-none float-left h-0 text-zinc-400;
 }

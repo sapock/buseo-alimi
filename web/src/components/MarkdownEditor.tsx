@@ -51,8 +51,9 @@ export function MarkdownEditor({ value, onChange }: { value: string; onChange: (
   }
 
   return (
-    <div className="grid gap-3 md:grid-cols-2">
-      <div>
+    <div className="surface grid overflow-hidden md:grid-cols-2 md:divide-x md:divide-zinc-100">
+      <div className="flex flex-col">
+        <p className="border-b border-zinc-100 px-4 py-2 text-xs font-medium text-zinc-500">마크다운</p>
         <textarea
           ref={ref}
           value={value}
@@ -60,14 +61,17 @@ export function MarkdownEditor({ value, onChange }: { value: string; onChange: (
           onPaste={onPaste}
           aria-label="마크다운 본문"
           placeholder={"# 제목\n\n**굵게**, - 목록, | 표 | 칸 |\n\n이미지는 붙여 넣으면 올라가요."}
-          className="h-96 w-full resize-y rounded-lg border border-slate-300 p-3 font-mono text-sm focus:border-blue-500 focus:outline-none"
+          className="h-96 w-full flex-1 resize-y border-0 bg-transparent px-4 py-3 font-mono text-[13px] leading-relaxed focus:ring-0 focus:outline-none"
         />
-        {uploading > 0 && <p className="text-sm text-slate-600">이미지 올리는 중… ({uploading})</p>}
-        {error && <p className="text-sm text-red-700">이미지를 올리지 못했어요: {error}</p>}
+        {(uploading > 0 || error) && (
+          <p className={"px-4 pb-2 text-[13px] " + (error ? "text-red-600" : "text-zinc-600")}>
+            {error ? `이미지를 올리지 못했어요: ${error}` : `이미지 올리는 중… (${uploading})`}
+          </p>
+        )}
       </div>
-      <div className="h-96 overflow-auto rounded-lg border border-slate-200 bg-white p-3">
-        <p className="mb-2 text-xs text-slate-400">미리보기</p>
-        <div className="prose-body" dangerouslySetInnerHTML={{ __html: html }} />
+      <div className="flex flex-col border-t border-zinc-100 bg-zinc-50/50 md:border-t-0">
+        <p className="border-b border-zinc-100 px-4 py-2 text-xs font-medium text-zinc-500">미리보기</p>
+        <div className="prose-body h-96 overflow-auto px-4 py-3" dangerouslySetInnerHTML={{ __html: html }} />
       </div>
     </div>
   );

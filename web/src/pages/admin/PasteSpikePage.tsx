@@ -157,12 +157,12 @@ export function PasteSpikePage() {
     <div className="space-y-5">
       <div>
         <h1 className="text-2xl font-bold">메일 붙여넣기 시험</h1>
-        <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm text-slate-600">
+        <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm text-zinc-600">
           <li>Outlook에서 표·이미지가 들어간 메일을 열고 본문을 전부 선택해 복사(Ctrl+A, Ctrl+C)해요.</li>
           <li>아래 칸을 누르고 붙여넣기(Ctrl+V)해요.</li>
           <li>'판정'을 확인하고, '보고서 내려받기'나 '요약 복사'로 결과를 공유해 주세요.</li>
         </ol>
-        <p className="mt-2 text-xs text-slate-500">
+        <p className="mt-2 text-xs text-zinc-500">
           붙여넣은 내용은 이 브라우저 안에만 있고 서버로 보내지 않아요. 새로 고치면 사라져요.
         </p>
       </div>
@@ -172,7 +172,7 @@ export function PasteSpikePage() {
         actions={
           <button
             type="button"
-            className="rounded-md border border-slate-300 px-3 py-1 text-sm hover:bg-slate-50"
+            className="rounded-md border border-zinc-300 px-3 py-1 text-sm hover:bg-zinc-50"
             onClick={() => {
               editor?.commands.clearContent();
               setResult(null);
@@ -182,7 +182,7 @@ export function PasteSpikePage() {
           </button>
         }
       >
-        <div className="rounded-lg border border-slate-300 p-3 focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-100">
+        <div className="rounded-lg border border-zinc-300 p-3 focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-100">
           <EditorContent editor={editor} />
         </div>
       </Card>
@@ -193,7 +193,7 @@ export function PasteSpikePage() {
             title="판정"
             actions={
               <div className="flex flex-wrap items-center gap-2">
-                <label className="flex items-center gap-1 text-xs text-slate-600">
+                <label className="flex items-center gap-1 text-xs text-zinc-600">
                   <input
                     type="checkbox"
                     checked={includeRaw}
@@ -204,14 +204,14 @@ export function PasteSpikePage() {
                 <button
                   type="button"
                   onClick={copySummary}
-                  className="rounded-md border border-slate-300 px-3 py-1 text-sm hover:bg-slate-50"
+                  className="rounded-md border border-zinc-300 px-3 py-1 text-sm hover:bg-zinc-50"
                 >
                   {copied ? "복사했어요" : "요약 복사"}
                 </button>
                 <button
                   type="button"
                   onClick={download}
-                  className="rounded-md bg-blue-600 px-3 py-1 text-sm font-medium text-white hover:bg-blue-700"
+                  className="rounded-md bg-brand-600 px-3 py-1 text-sm font-medium text-white hover:bg-brand-700"
                 >
                   보고서 내려받기
                 </button>
@@ -229,13 +229,13 @@ export function PasteSpikePage() {
 
           <Card title="자세히">
             <StatsTable source={result.source} result={result.result} />
-            <p className="mt-3 text-xs text-slate-500">
+            <p className="mt-3 text-xs text-zinc-500">
               클립보드 형식: {result.clipboard.types.join(", ") || "(없음)"} · HTML{" "}
               {result.clipboard.htmlLength}자 · 글자 {result.clipboard.textLength}자 · RTF{" "}
               {result.clipboard.rtfLength}자 · 파일{" "}
               {result.clipboard.files.map((f) => `${f.name}(${f.type}, ${f.size}B)`).join(", ") || "없음"}
             </p>
-            <div className="mt-4 flex gap-1 border-b border-slate-200 text-sm">
+            <div className="mt-4 flex gap-1 border-b border-zinc-200 text-sm">
               {(
                 [
                   ["result", "편집기 결과 HTML"],
@@ -249,15 +249,15 @@ export function PasteSpikePage() {
                   className={
                     "-mb-px border-b-2 px-3 py-1.5 " +
                     (tab === key
-                      ? "border-blue-600 font-semibold text-blue-700"
-                      : "border-transparent text-slate-500")
+                      ? "border-brand-600 font-semibold text-brand-700"
+                      : "border-transparent text-zinc-500")
                   }
                 >
                   {label}
                 </button>
               ))}
             </div>
-            <pre className="mt-2 max-h-96 overflow-auto rounded-md bg-slate-900 p-3 text-xs whitespace-pre-wrap break-all text-slate-100">
+            <pre className="mt-2 max-h-96 overflow-auto rounded-md bg-zinc-900 p-3 text-xs whitespace-pre-wrap break-all text-zinc-100">
               {truncate(tab === "result" ? result.resultHtml : result.rawHtml)}
             </pre>
           </Card>
@@ -298,7 +298,7 @@ function StatsTable({ source, result }: { source: HtmlStats; result: HtmlStats }
   return (
     <table className="w-full max-w-md text-sm">
       <thead>
-        <tr className="text-left text-slate-500">
+        <tr className="text-left text-zinc-500">
           <th className="py-1 font-medium">항목</th>
           <th className="py-1 text-right font-medium">원본</th>
           <th className="py-1 text-right font-medium">편집기</th>
@@ -306,7 +306,7 @@ function StatsTable({ source, result }: { source: HtmlStats; result: HtmlStats }
       </thead>
       <tbody>
         {rows.map(([label, get]) => (
-          <tr key={label} className="border-t border-slate-100">
+          <tr key={label} className="border-t border-zinc-100">
             <td className="py-1 whitespace-pre">{label}</td>
             <td className="py-1 text-right tabular-nums">{get(source)}</td>
             <td className="py-1 text-right tabular-nums">{get(result)}</td>

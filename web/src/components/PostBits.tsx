@@ -1,31 +1,53 @@
+import { CheckCircle2, Megaphone, ListTodo } from "lucide-react";
+
 import type { Category, PostStatus } from "../api/client";
 import { dday } from "../lib/due";
+import { Badge } from "./ui";
 
 export function CategoryChip({ category }: { category: Category }) {
   return category === "todo" ? (
-    <span className="shrink-0 rounded bg-violet-100 px-1.5 py-0.5 text-xs font-semibold text-violet-800">
-      Todo
-    </span>
+    <Badge tone="violet">
+      <ListTodo size={12} strokeWidth={2.5} /> Todo
+    </Badge>
   ) : (
-    <span className="shrink-0 rounded bg-sky-100 px-1.5 py-0.5 text-xs font-semibold text-sky-800">공지</span>
+    <Badge tone="sky">
+      <Megaphone size={12} strokeWidth={2.5} /> 공지
+    </Badge>
+  );
+}
+
+/** 목록 왼쪽 큰 아이콘. */
+export function CategoryIcon({ category, muted }: { category: Category; muted?: boolean }) {
+  const Icon = category === "todo" ? ListTodo : Megaphone;
+  const color = muted
+    ? "bg-zinc-100 text-zinc-400"
+    : category === "todo"
+      ? "bg-violet-50 text-violet-600 ring-violet-600/10"
+      : "bg-sky-50 text-sky-600 ring-sky-600/10";
+  return (
+    <span
+      className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ring-1 ring-inset ring-transparent ${color}`}
+    >
+      <Icon size={19} />
+    </span>
   );
 }
 
 export function DueBadge({ dueAt, status }: { dueAt: number | null; status: PostStatus }) {
   if (dueAt == null) return null;
-  if (status !== "open") return <span className="shrink-0 text-xs text-slate-400">{dday(dueAt).label}</span>;
   const d = dday(dueAt);
-  const cls = {
-    overdue: "bg-red-100 text-red-800",
-    soon: "bg-orange-100 text-orange-800",
-    normal: "bg-slate-100 text-slate-700",
-    none: "",
-  }[d.tone];
-  return <span className={`shrink-0 rounded px-1.5 py-0.5 text-xs font-semibold ${cls}`}>{d.label}</span>;
+  if (status !== "open") return <Badge tone="gray">{d.label}</Badge>;
+  const tone = ({ overdue: "red", soon: "amber", normal: "gray", none: "gray" } as const)[d.tone];
+  return <Badge tone={tone}>{d.label}</Badge>;
 }
 
 export function StatusChip({ status }: { status: PostStatus }) {
   if (status === "open") return null;
-  const label = { done: "완료", archived: "보관", trashed: "휴지통", open: "" }[status];
-  return <span className="shrink-0 rounded bg-slate-200 px-1.5 py-0.5 text-xs text-slate-700">{label}</span>;
+  if (status === "done")
+    return (
+      <Badge tone="green">
+        <CheckCircle2 size={12} strokeWidth={2.5} /> 완료
+      </Badge>
+    );
+  return <Badge tone="gray">{status === "archived" ? "보관" : "휴지통"}</Badge>;
 }

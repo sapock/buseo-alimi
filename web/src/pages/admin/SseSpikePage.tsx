@@ -57,7 +57,7 @@ export function SseSpikePage() {
     <div className="space-y-5">
       <div>
         <h1 className="text-2xl font-bold">실시간 알림 시험</h1>
-        <p className="mt-1 text-sm text-slate-600">
+        <p className="mt-1 text-sm text-zinc-600">
           이 화면을 두 PC(또는 두 창)에서 열고 한쪽에서 메시지를 보내면, 다른 쪽에 새로 고침 없이 바로 떠야
           해요.
         </p>
@@ -72,11 +72,11 @@ export function SseSpikePage() {
             onChange={(e) => setText(e.target.value)}
             placeholder="보낼 메시지"
             maxLength={200}
-            className="min-w-0 flex-1 rounded-md border border-slate-300 px-3 py-1.5 text-sm focus:border-blue-500 focus:outline-none"
+            className="min-w-0 flex-1 rounded-md border border-zinc-300 px-3 py-1.5 text-sm focus:border-brand-500 focus:outline-none"
           />
           <button
             type="submit"
-            className="rounded-md bg-blue-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-blue-700"
+            className="rounded-md bg-brand-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-brand-700"
           >
             모두에게 보내기
           </button>
@@ -86,13 +86,13 @@ export function SseSpikePage() {
 
       <Card title="받은 메시지">
         {items.length === 0 ? (
-          <p className="text-sm text-slate-500">아직 없어요.</p>
+          <p className="text-sm text-zinc-500">아직 없어요.</p>
         ) : (
-          <ul className="divide-y divide-slate-100 text-sm">
+          <ul className="divide-y divide-zinc-100 text-sm">
             {items.map((it) => (
               <li key={it.key} className="flex flex-wrap items-baseline gap-x-3 py-2">
                 <span className="font-medium">{it.message}</span>
-                <span className="text-xs text-slate-500">
+                <span className="text-xs text-zinc-500">
                   보낸 PC {it.from} · {new Date(it.receivedAt).toLocaleTimeString("ko-KR")} · 지연{" "}
                   {Math.max(0, it.receivedAt - it.sentAt)}ms
                 </span>
@@ -100,7 +100,7 @@ export function SseSpikePage() {
             ))}
           </ul>
         )}
-        <p className="mt-3 text-xs text-slate-500">
+        <p className="mt-3 text-xs text-zinc-500">
           '지연'은 두 PC의 시계 차이가 섞여 있어 대략적인 값이에요.
         </p>
       </Card>
