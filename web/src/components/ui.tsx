@@ -42,5 +42,8 @@ export function Button({
   );
 }
 
-export const inputClass =
-  "w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100";
+/** 너비를 따로 정하는 입력 칸(w-40 등을 덧붙여 쓴다). */
+export const inputBase =
+  "rounded-md border border-slate-300 px-2.5 py-1.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100";
+
+export const inputClass = "w-full " + inputBase;
