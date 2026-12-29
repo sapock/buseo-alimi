@@ -5,6 +5,7 @@ import { useMe } from "../../hooks/useMe";
 const tabs = [
   { to: "members", label: "부서원" },
   { to: "id-logins", label: "ID로 들어온 접속" },
+  { to: "feedback", label: "의견" },
   { to: "backup", label: "백업" },
   { to: "system", label: "설치 확인" },
   { to: "paste", label: "붙여넣기 시험" },

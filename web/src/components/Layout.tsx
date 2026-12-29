@@ -1,11 +1,22 @@
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
-import { BarChart3, Bell, ChevronDown, Home, LogIn, PenSquare, Settings, ShieldCheck } from "lucide-react";
+import {
+  BarChart3,
+  Bell,
+  MessageSquarePlus,
+  ChevronDown,
+  Home,
+  LogIn,
+  PenSquare,
+  Settings,
+  ShieldCheck,
+} from "lucide-react";
 
 import { useEvents } from "../hooks/useEvents";
 import { useMe } from "../hooks/useMe";
 import { LoginPage } from "../pages/LoginPage";
+import { FeedbackDialog } from "./FeedbackDialog";
 import { Avatar, buttonClass, cx } from "./ui";
 
 const navClass = ({ isActive }: { isActive: boolean }) =>
@@ -38,6 +49,7 @@ function useLiveInvalidation() {
         qc.invalidateQueries({ queryKey: ["responses", id] });
       }
     }
+    if (ev.type === "feedback.changed") qc.invalidateQueries({ queryKey: ["admin-feedback"] });
     if (ev.type === "members.changed") {
       qc.invalidateQueries({ queryKey: ["members"] });
       qc.invalidateQueries({ queryKey: ["me"] });
@@ -58,6 +70,7 @@ export function Layout() {
   const location = useLocation();
   useLiveInvalidation();
 
+  const [feedback, setFeedback] = useState(false);
   const m = me.data;
   const known = !!m && (m.member !== null || m.setup);
   const onLogin = location.pathname === "/login";
@@ -94,6 +107,17 @@ export function Layout() {
             </nav>
           )}
           <div className="ml-auto flex items-center gap-2">
+            {m?.member && (
+              <span className="hidden md:block">
+                <button
+                  type="button"
+                  onClick={() => setFeedback(true)}
+                  className={buttonClass("ghost", "md")}
+                >
+                  <MessageSquarePlus size={16} /> 의견
+                </button>
+              </span>
+            )}
             {m?.member && !onForm && (
               <span className="hidden sm:block">
                 <Link to="/posts/new" className={buttonClass("primary", "md")}>
@@ -101,7 +125,7 @@ export function Layout() {
                 </Link>
               </span>
             )}
-            {m && <UserMenu />}
+            {m && <UserMenu onFeedback={() => setFeedback(true)} />}
           </div>
         </div>
       </header>
@@ -122,6 +146,7 @@ export function Layout() {
         {main}
       </main>
       {known && !onForm && <TabBar admin={m.admin} canWrite={!!m.member} />}
+      {feedback && <FeedbackDialog onClose={() => setFeedback(false)} />}
     </div>
   );
 }
@@ -163,7 +188,7 @@ function TabBar({ admin, canWrite }: { admin: boolean; canWrite: boolean }) {
   );
 }
 
-function UserMenu() {
+function UserMenu({ onFeedback }: { onFeedback: () => void }) {
   const { data: m } = useMe();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -220,6 +245,16 @@ function UserMenu() {
           >
             <LogIn size={16} className="text-zinc-400" /> 다른 ID로 들어가기
           </Link>
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(false);
+              onFeedback();
+            }}
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-sm text-zinc-700 hover:bg-zinc-50"
+          >
+            <MessageSquarePlus size={16} className="text-zinc-400" /> 의견 보내기
+          </button>
         </div>
       )}
     </div>

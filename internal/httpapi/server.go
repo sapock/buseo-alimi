@@ -89,6 +89,7 @@ func New(d Deps) http.Handler {
 				m.Post("/posts/{id}/backup", h.writePostBackup)
 				m.Post("/uploads", h.upload)
 				m.Post("/content/preview", h.preview)
+				m.Post("/feedback", h.sendFeedback)
 			})
 
 			// 관리자만
@@ -109,6 +110,9 @@ func New(d Deps) http.Handler {
 				a.Get("/admin/fs", h.browseFolders)
 				a.Post("/admin/fs/mkdir", h.makeFolder)
 				a.Post("/admin/restore", h.restorePostFile)
+				a.Get("/admin/feedback", h.listFeedback)
+				a.Get("/admin/feedback.xlsx", h.exportFeedback)
+				a.Patch("/admin/feedback/{id}", h.updateFeedback)
 			})
 
 			if d.Dev {

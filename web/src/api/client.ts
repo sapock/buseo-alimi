@@ -312,3 +312,22 @@ export interface Restored {
   images: number;
   notes: string[];
 }
+
+export interface FeedbackItem {
+  id: number;
+  at: number;
+  memberId: string | null;
+  name: string | null;
+  ip: string;
+  page: string;
+  userAgent: string;
+  message: string;
+  status: "new" | "seen" | "done";
+  note: string;
+  updatedAt: number;
+}
+
+export interface FeedbackList {
+  items: FeedbackItem[];
+  counts: { new: number; seen: number; done: number };
+}
