@@ -3,6 +3,7 @@ package httpapi
 import (
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strconv"
 
@@ -81,6 +82,9 @@ type postView struct {
 	Post     posts.Post `json:"post"`
 	CanEdit  bool       `json:"canEdit"`
 	IsTarget bool       `json:"isTarget"`
+	// Todo만: 완료 현황(숫자)과 내 응답(안 했으면 null).
+	Progress   *posts.Progress `json:"progress"`
+	MyResponse *posts.Response `json:"myResponse"`
 }
 
 type saveResult struct {
@@ -90,11 +94,43 @@ type saveResult struct {
 
 func (h *handlers) postView(p posts.Post, r *http.Request) postView {
 	v := viewerOf(r)
-	return postView{Post: p, CanEdit: posts.CanEdit(p, v), IsTarget: posts.IsTarget(p, v)}
+	out := postView{Post: p, CanEdit: posts.CanEdit(p, v), IsTarget: posts.IsTarget(p, v)}
+	if p.Category == posts.CategoryTodo {
+		if pr, err := h.Posts.Progress(r.Context(), p.ID); err == nil {
+			out.Progress = &pr
+		} else {
+			slog.Warn("완료 현황 읽기 실패", "post", p.ID, "err", err)
+		}
+		if mr, err := h.Posts.MyResponse(r.Context(), p.ID, v.MemberID); err == nil {
+			out.MyResponse = mr
+		} else {
+			slog.Warn("내 응답 읽기 실패", "post", p.ID, "err", err)
+		}
+	}
+	return out
 }
 
+// listPosts는 GET /api/posts — 목록. 조건은 쿼리로 받는다(posts.ListOptions).
 func (h *handlers) listPosts(w http.ResponseWriter, r *http.Request) {
-	list, err := h.Posts.List(r.Context(), viewerOf(r), posts.ListOptions{Trash: r.URL.Query().Get("trash") == "1"})
+	q := r.URL.Query()
+	num := func(k string) int {
+		n, _ := strconv.Atoi(q.Get(k))
+		return n
+	}
+	opt := posts.ListOptions{
+		Trash:    q.Get("trash") == "1",
+		View:     q.Get("view"),
+		Category: q.Get("category"),
+		Status:   q.Get("status"),
+		Pending:  q.Get("pending") == "1",
+		Overdue:  q.Get("overdue") == "1",
+		Author:   q.Get("author"),
+		Q:        q.Get("q"),
+		Sort:     q.Get("sort"),
+		Limit:    num("limit"),
+		Offset:   num("offset"),
+	}
+	list, err := h.Posts.List(r.Context(), viewerOf(r), opt)
 	if err != nil {
 		internalError(w, err)
 		return
@@ -261,6 +297,75 @@ func (h *handlers) afterChange(w http.ResponseWriter, r *http.Request, before po
 		TargetID: strconv.FormatInt(before.ID, 10), Detail: detail})
 	h.Hub.Publish(events.Event{Type: "post.changed", Data: map[string]any{"id": before.ID}})
 	p, err := h.Posts.Get(r.Context(), before.ID)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, h.postView(p, r))
+}
+
+// respond는 PUT /api/posts/{id}/response {memo} — 대상자의 '완료했어요'.
+func (h *handlers) respond(w http.ResponseWriter, r *http.Request) {
+	p, ok := h.loadPost(w, r, false)
+	if !ok {
+		return
+	}
+	var body struct {
+		Memo string `json:"memo"`
+	}
+	if !readJSON(w, r, &body) {
+		return
+	}
+	id := auth.From(r.Context())
+	before, _ := h.Posts.MyResponse(r.Context(), p.ID, id.ActorID())
+	completed, err := h.Posts.Respond(r.Context(), p, id.ActorID(), body.Memo)
+	if errors.Is(err, posts.ErrForbidden) {
+		writeError(w, http.StatusForbidden, "forbidden", "이 Todo의 대상자만 완료할 수 있어요")
+		return
+	}
+	if err != nil {
+		postError(w, err)
+		return
+	}
+	action := "response.create"
+	if before != nil {
+		action = "response.update"
+	}
+	audit.Log(r.Context(), h.DB, audit.Entry{ActorID: id.ActorID(), IP: id.IP, Action: action, TargetType: "post",
+		TargetID: strconv.FormatInt(p.ID, 10), Detail: map[string]any{"memo": body.Memo, "completedPost": completed}})
+	if completed {
+		audit.Log(r.Context(), h.DB, audit.Entry{IP: id.IP, Action: "post.auto_done", TargetType: "post",
+			TargetID: strconv.FormatInt(p.ID, 10), Detail: map[string]any{"reason": "all_responded"}})
+	}
+	h.Hub.Publish(events.Event{Type: "response.changed", Data: map[string]any{"postId": p.ID}})
+	h.Hub.Publish(events.Event{Type: "post.changed", Data: map[string]any{"id": p.ID}})
+	h.writePost(w, r, p.ID)
+}
+
+// unrespond는 DELETE /api/posts/{id}/response — 완료 취소(글이 진행 중일 때만).
+func (h *handlers) unrespond(w http.ResponseWriter, r *http.Request) {
+	p, ok := h.loadPost(w, r, false)
+	if !ok {
+		return
+	}
+	id := auth.From(r.Context())
+	if err := h.Posts.Unrespond(r.Context(), p, id.ActorID()); err != nil {
+		if errors.Is(err, posts.ErrForbidden) {
+			writeError(w, http.StatusForbidden, "forbidden", "이 Todo의 대상자만 완료를 취소할 수 있어요")
+			return
+		}
+		postError(w, err)
+		return
+	}
+	audit.Log(r.Context(), h.DB, audit.Entry{ActorID: id.ActorID(), IP: id.IP, Action: "response.delete", TargetType: "post",
+		TargetID: strconv.FormatInt(p.ID, 10)})
+	h.Hub.Publish(events.Event{Type: "response.changed", Data: map[string]any{"postId": p.ID}})
+	h.Hub.Publish(events.Event{Type: "post.changed", Data: map[string]any{"id": p.ID}})
+	h.writePost(w, r, p.ID)
+}
+
+func (h *handlers) writePost(w http.ResponseWriter, r *http.Request, id int64) {
+	p, err := h.Posts.Get(r.Context(), id)
 	if err != nil {
 		internalError(w, err)
 		return
