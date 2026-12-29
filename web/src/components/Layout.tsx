@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
-import { Bell, ChevronDown, Home, LogIn, PenSquare, Settings, ShieldCheck } from "lucide-react";
+import { BarChart3, Bell, ChevronDown, Home, LogIn, PenSquare, Settings, ShieldCheck } from "lucide-react";
 
 import { useEvents } from "../hooks/useEvents";
 import { useMe } from "../hooks/useMe";
@@ -23,12 +23,20 @@ function useLiveInvalidation() {
     if (ev.type === "post.changed" || ev.type === "post.deleted") {
       const id = (ev.data as { id?: number } | undefined)?.id;
       qc.invalidateQueries({ queryKey: ["posts"] });
-      if (id != null) qc.invalidateQueries({ queryKey: ["post", id] });
+      qc.invalidateQueries({ queryKey: ["dashboard"] });
+      if (id != null) {
+        qc.invalidateQueries({ queryKey: ["post", id] });
+        qc.invalidateQueries({ queryKey: ["responses", id] });
+      }
     }
     if (ev.type === "response.changed") {
       const id = (ev.data as { postId?: number } | undefined)?.postId;
       qc.invalidateQueries({ queryKey: ["posts"] });
-      if (id != null) qc.invalidateQueries({ queryKey: ["post", id] });
+      qc.invalidateQueries({ queryKey: ["dashboard"] });
+      if (id != null) {
+        qc.invalidateQueries({ queryKey: ["post", id] });
+        qc.invalidateQueries({ queryKey: ["responses", id] });
+      }
     }
     if (ev.type === "members.changed") {
       qc.invalidateQueries({ queryKey: ["members"] });
@@ -65,7 +73,7 @@ export function Layout() {
   return (
     <div className="min-h-screen">
       <header className="sticky top-0 z-20 border-b border-zinc-900/[0.06] bg-white/80 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 max-w-5xl items-center gap-2 px-4 sm:px-6">
+        <div className="mx-auto flex h-16 max-w-screen-2xl items-center gap-2 px-4 sm:px-6 lg:px-10">
           <Link to="/" className="mr-3 flex items-center gap-2.5">
             <Logo />
             <span className="text-[17px] font-bold tracking-tight">부서 알리미</span>
@@ -74,6 +82,9 @@ export function Layout() {
             <nav className="hidden gap-1 sm:flex">
               <NavLink to="/" end className={navClass}>
                 <Home size={16} /> 홈
+              </NavLink>
+              <NavLink to="/dashboard" className={navClass}>
+                <BarChart3 size={16} /> 현황
               </NavLink>
               {m.admin && (
                 <NavLink to="/admin" className={navClass}>
@@ -96,14 +107,17 @@ export function Layout() {
       </header>
       {m?.setup && (
         <div className="border-b border-amber-200/70 bg-amber-50">
-          <p className="mx-auto max-w-5xl px-4 py-2.5 text-sm text-amber-900 sm:px-6">
+          <p className="mx-auto max-w-screen-2xl px-4 py-2.5 text-sm text-amber-900 sm:px-6 lg:px-10">
             <b>첫 설정 중</b> — 관리자가 아직 없어서 이 PC(공유PC)를 관리자로 보고 있어요. 부서원 명단을
             올리고 관리자를 한 명 이상 지정해 주세요.
           </p>
         </div>
       )}
       <main
-        className={cx("mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8", known && !onForm && "pb-28 sm:pb-8")}
+        className={cx(
+          "mx-auto max-w-screen-2xl px-4 py-6 sm:px-6 sm:py-8 lg:px-10",
+          known && !onForm && "pb-28 sm:pb-8",
+        )}
       >
         {main}
       </main>
@@ -124,6 +138,9 @@ function TabBar({ admin, canWrite }: { admin: boolean; canWrite: boolean }) {
       <div className="mx-auto flex max-w-md items-stretch">
         <NavLink to="/" end className={tab}>
           <Home size={22} /> 홈
+        </NavLink>
+        <NavLink to="/dashboard" className={tab}>
+          <BarChart3 size={22} /> 현황
         </NavLink>
         {canWrite && (
           <NavLink to="/posts/new" aria-label="새 글" className="flex flex-1 items-center justify-center">

@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import "./index.css";
 import { Layout } from "./components/Layout";
+import { DashboardPage } from "./pages/DashboardPage";
 import { HomePage } from "./pages/HomePage";
 import { LoginPage } from "./pages/LoginPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
@@ -59,6 +60,7 @@ createRoot(document.getElementById("root")!).render(
             />
             <Route path="posts/:id" element={<PostDetailPage />} />
             <Route path="trash" element={<TrashPage />} />
+            <Route path="dashboard" element={<DashboardPage />} />
             <Route path="admin" element={<AdminLayout />}>
               <Route index element={<Navigate to="members" replace />} />
               <Route path="members" element={<MembersPage />} />

@@ -221,7 +221,7 @@ function PostForm({ id, initial }: { id?: string; initial: Draft }) {
 
   return (
     <form
-      className="mx-auto max-w-3xl space-y-5 pb-4"
+      className="mx-auto max-w-5xl space-y-5 pb-4"
       onSubmit={(e) => {
         e.preventDefault();
         if (!needsDue && !needsTargets && d.title.trim()) save.mutate();

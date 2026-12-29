@@ -71,3 +71,11 @@ export function formatDue(t: number): string {
   const p = (n: number) => String(n).padStart(2, "0");
   return `${d.getMonth() + 1}/${d.getDate()}(${WEEK[d.getDay()]}) ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
+
+/** 목록용 짧은 등록 시각: 올해면 "12/29 14:05", 다른 해면 "2025.12/29 14:05". */
+export function formatShort(t: number): string {
+  const d = new Date(t);
+  const p = (n: number) => String(n).padStart(2, "0");
+  const y = d.getFullYear() === new Date().getFullYear() ? "" : `${d.getFullYear()}.`;
+  return `${y}${d.getMonth() + 1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}

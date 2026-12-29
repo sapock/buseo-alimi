@@ -6,6 +6,8 @@ import {
   ArrowLeft,
   CalendarClock,
   Check,
+  Copy,
+  FileSpreadsheet,
   CheckCircle2,
   ExternalLink,
   MoreHorizontal,
@@ -24,9 +26,11 @@ import {
   type MyResponse,
   type Person,
   type PostView,
+  type Responses,
 } from "../../api/client";
 import { CategoryChip, DueBadge, StatusChip } from "../../components/PostBits";
-import { Avatar, Button, buttonClass, inputBase, Notice } from "../../components/ui";
+import { Avatar, Button, buttonClass, inputBase, Notice, Segmented } from "../../components/ui";
+import { copyText } from "../../lib/clipboard";
 import { formatDue, fromInputs, toInputs } from "../../lib/due";
 import { formatTime } from "../../lib/format";
 import { markOpened } from "../../lib/seen";
@@ -70,7 +74,7 @@ export function PostDetailPage() {
   const trashed = p.status === "trashed";
 
   return (
-    <article className="mx-auto max-w-3xl space-y-5">
+    <article className="space-y-5">
       <div className="flex items-center justify-between gap-2">
         <BackLink />
         {canEdit && !trashed && <Actions id={p.id} status={p.status} onAct={act.mutate} />}
@@ -119,94 +123,90 @@ export function PostDetailPage() {
         </Notice>
       )}
 
-      {p.category === "todo" && isTarget && p.status !== "trashed" && (
-        <ResponseBox postId={p.id} open={p.status === "open"} mine={myResponse} />
-      )}
-
-      <div className="surface overflow-hidden">
-        <header className="space-y-4 p-5 sm:p-7">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <CategoryChip category={p.category} />
-            <StatusChip status={p.status} />
-            <DueBadge dueAt={p.dueAt} status={p.status} />
-          </div>
-          <h1 className="text-[22px] font-bold leading-snug tracking-tight break-words sm:text-[26px]">
-            {p.title}
-          </h1>
-          <div className="flex items-center gap-2.5">
-            <Avatar name={p.author?.name ?? "시"} />
-            <div className="text-sm leading-tight">
-              <p className="font-medium">{p.author?.name ?? "시스템"}</p>
-              <p className="text-[13px] text-zinc-500">
-                {formatTime(p.createdAt)}
-                {p.updatedAt - p.createdAt > 60_000 && ` · 고침 ${formatTime(p.updatedAt)}`}
-              </p>
-            </div>
-          </div>
-        </header>
-
-        <dl className="grid gap-px border-y border-zinc-100 bg-zinc-100 sm:grid-cols-2">
-          <Meta icon={<CalendarClock size={16} />} label="마감">
-            <DueRow
-              dueAt={p.dueAt}
-              canEdit={canEdit && !trashed}
-              required={p.category === "todo"}
-              onSave={(dueAt) => act.mutate({ method: "PATCH", path: "/due", body: { dueAt } })}
-            />
-          </Meta>
-          <Meta icon={<Users size={16} />} label="대상">
-            {p.targetType === "all" && p.targets.length === 0 ? (
-              "부서 전체"
-            ) : (
-              <Targets people={p.targets} all={p.targetType === "all"} />
-            )}
-          </Meta>
-          {progress && (
-            <Meta icon={<CheckCircle2 size={16} />} label="완료 현황">
-              <ProgressBar done={progress.done} total={progress.total} />
-            </Meta>
-          )}
-          {p.editors.length > 0 && (
-            <Meta icon={<Pencil size={16} />} label="공동 담당">
-              {p.editors.map((e) => e.name).join(", ")}
-            </Meta>
-          )}
-        </dl>
-
-        {p.links.length > 0 && (
-          <div className="flex flex-wrap gap-2 border-b border-zinc-100 px-5 py-4 sm:px-7">
-            {p.links.map((l, i) => (
-              <a
-                key={i}
-                href={l.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex max-w-full items-center gap-1.5 truncate rounded-lg bg-brand-50 px-3 py-1.5 text-sm font-medium text-brand-700 transition hover:bg-brand-100"
-              >
-                <ExternalLink size={14} /> <span className="truncate">{l.label || l.url}</span>
-              </a>
-            ))}
-          </div>
-        )}
-
-        <div className="p-5 sm:p-7">
-          {p.bodyHtml ? (
-            <div className="prose-body overflow-x-auto" dangerouslySetInnerHTML={{ __html: p.bodyHtml }} />
-          ) : (
-            <p className="text-sm text-zinc-400">본문 없음</p>
-          )}
-        </div>
-      </div>
-
       {act.error && (
         <Notice tone="red">{act.error instanceof ApiError ? act.error.message : String(act.error)}</Notice>
       )}
 
-      {p.category === "todo" && canEdit && (
-        <p className="text-center text-[13px] text-zinc-400">
-          누가 완료했고 누가 아직인지(이름 목록)는 다음 단계(4단계)에서 이 아래에 생겨요.
-        </p>
-      )}
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[minmax(0,1fr)_400px]">
+        <div className="surface min-w-0 overflow-hidden">
+          <header className="space-y-4 border-b border-zinc-100 p-5 sm:p-8">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <CategoryChip category={p.category} />
+              <StatusChip status={p.status} />
+              <DueBadge dueAt={p.dueAt} status={p.status} />
+            </div>
+            <h1 className="text-[22px] leading-snug font-bold tracking-tight break-words sm:text-[28px]">
+              {p.title}
+            </h1>
+            <div className="flex items-center gap-2.5">
+              <Avatar name={p.author?.name ?? "시"} />
+              <div className="text-sm leading-tight">
+                <p className="font-medium">{p.author?.name ?? "시스템"}</p>
+                <p className="text-[13px] text-zinc-500">
+                  등록 {formatTime(p.createdAt)}
+                  {p.updatedAt - p.createdAt > 60_000 && ` · 고침 ${formatTime(p.updatedAt)}`}
+                </p>
+              </div>
+            </div>
+            {p.links.length > 0 && (
+              <div className="flex flex-wrap gap-2 pt-1">
+                {p.links.map((l, i) => (
+                  <a
+                    key={i}
+                    href={l.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex max-w-full items-center gap-1.5 truncate rounded-lg bg-brand-50 px-3 py-1.5 text-sm font-medium text-brand-700 transition hover:bg-brand-100"
+                  >
+                    <ExternalLink size={14} /> <span className="truncate">{l.label || l.url}</span>
+                  </a>
+                ))}
+              </div>
+            )}
+          </header>
+          <div className="p-5 sm:p-8">
+            {p.bodyHtml ? (
+              <div className="prose-body overflow-x-auto" dangerouslySetInnerHTML={{ __html: p.bodyHtml }} />
+            ) : (
+              <p className="text-sm text-zinc-400">본문 없음</p>
+            )}
+          </div>
+        </div>
+
+        <aside className="order-first space-y-4 lg:sticky lg:top-24 lg:order-none">
+          {p.category === "todo" && isTarget && !trashed && (
+            <ResponseBox postId={p.id} open={p.status === "open"} mine={myResponse} />
+          )}
+          <dl className="surface divide-y divide-zinc-100 overflow-hidden">
+            <Meta icon={<CalendarClock size={16} />} label="마감">
+              <DueRow
+                dueAt={p.dueAt}
+                canEdit={canEdit && !trashed}
+                required={p.category === "todo"}
+                onSave={(dueAt) => act.mutate({ method: "PATCH", path: "/due", body: { dueAt } })}
+              />
+            </Meta>
+            <Meta icon={<Users size={16} />} label="대상">
+              {p.targetType === "all" && p.targets.length === 0 ? (
+                "부서 전체"
+              ) : (
+                <Targets people={p.targets} all={p.targetType === "all"} />
+              )}
+            </Meta>
+            {progress && (
+              <Meta icon={<CheckCircle2 size={16} />} label="완료 현황">
+                <ProgressBar done={progress.done} total={progress.total} />
+              </Meta>
+            )}
+            {p.editors.length > 0 && (
+              <Meta icon={<Pencil size={16} />} label="공동 담당">
+                {p.editors.map((e) => e.name).join(", ")}
+              </Meta>
+            )}
+          </dl>
+          {p.category === "todo" && canEdit && !trashed && <ResponsesPanel postId={p.id} />}
+        </aside>
+      </div>
     </article>
   );
 }
@@ -314,6 +314,101 @@ function ResponseBox({ postId, open, mine }: { postId: number; open: boolean; mi
         </Button>
       </div>
     </div>
+  );
+}
+
+/** 완료자·미응답자(글쓴이·담당자·관리자만). */
+function ResponsesPanel({ postId }: { postId: number }) {
+  const q = useQuery({
+    queryKey: ["responses", postId],
+    queryFn: () => api<Responses>(`/api/posts/${postId}/responses`),
+  });
+  const [tab, setTab] = useState<"pending" | "done">("pending");
+  const [copied, setCopied] = useState<"" | "ok" | "fail">("");
+  if (q.isPending) return <div className="surface p-5 text-sm text-zinc-500">응답 현황 불러오는 중…</div>;
+  if (q.error) return <Notice tone="red">{q.error.message}</Notice>;
+  const { done, pending } = q.data;
+  const list = tab === "pending" ? pending : done;
+  const copy = async () => {
+    const ok = await copyText(pending.map((x) => x.name).join(", "));
+    setCopied(ok ? "ok" : "fail");
+    setTimeout(() => setCopied(""), 2500);
+  };
+  return (
+    <section className="surface overflow-hidden">
+      <div className="flex items-center justify-between gap-2 border-b border-zinc-100 px-4 py-3">
+        <h2 className="text-sm font-semibold">응답 현황</h2>
+        <a
+          href={`/api/posts/${postId}/responses.xlsx`}
+          download={`응답현황_${postId}.xlsx`}
+          className={buttonClass("ghost", "sm")}
+        >
+          <FileSpreadsheet size={15} /> 엑셀
+        </a>
+      </div>
+      <div className="flex gap-1 px-4 pt-3">
+        <Segmented
+          label="응답 현황"
+          value={tab}
+          onChange={setTab}
+          options={[
+            [
+              "pending",
+              <>
+                미응답 <b className="tabular-nums">{pending.length}</b>
+              </>,
+            ],
+            [
+              "done",
+              <>
+                완료 <b className="tabular-nums">{done.length}</b>
+              </>,
+            ],
+          ]}
+        />
+      </div>
+      {tab === "pending" && pending.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 px-4 pt-3">
+          <Button size="sm" variant="soft" onClick={() => void copy()}>
+            <Copy size={14} /> 미응답자 이름 복사
+          </Button>
+          {copied === "ok" && (
+            <span className="text-[13px] text-emerald-600">복사했어요. 메신저에 붙여 넣으세요</span>
+          )}
+          {copied === "fail" && (
+            <span className="text-[13px] text-red-600">복사하지 못했어요. 아래 이름을 직접 골라 주세요</span>
+          )}
+        </div>
+      )}
+      <ul className="max-h-[420px] divide-y divide-zinc-50 overflow-y-auto px-2 py-2">
+        {list.length === 0 && (
+          <li className="px-2 py-6 text-center text-[13px] text-zinc-400">
+            {tab === "pending" ? "모두 완료했어요 🎉" : "아직 완료한 사람이 없어요"}
+          </li>
+        )}
+        {list.map((x) => (
+          <li key={x.id} className="flex items-start gap-2.5 px-2 py-2">
+            <Avatar name={x.name} size="sm" />
+            <div className="min-w-0 flex-1 text-sm">
+              <p>
+                <span className="font-medium">{x.name}</span>{" "}
+                <span className="text-xs text-zinc-400">
+                  {x.id}
+                  {x.group && ` · ${x.group}`}
+                  {!x.active && " · 비활성"}
+                </span>
+              </p>
+              {x.respondedAt && (
+                <p className="text-[13px] text-zinc-500">
+                  {formatTime(x.respondedAt)}
+                  {x.memo && <span className="text-zinc-700"> · “{x.memo}”</span>}
+                </p>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

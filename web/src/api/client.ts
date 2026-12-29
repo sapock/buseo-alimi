@@ -253,3 +253,23 @@ export function uploadImage(file: Blob, name = "image.png") {
   fd.append("file", file, name);
   return api<Upload>("/api/uploads", { method: "POST", body: fd });
 }
+
+export interface Respondent extends Person {
+  group: string;
+  memo: string;
+  respondedAt: number | null;
+  by?: string;
+}
+
+export interface Responses {
+  done: Respondent[];
+  pending: Respondent[];
+}
+
+export interface DashboardData {
+  cards: { pending: number; overdue: number; dueThisWeek: number; openNotices: number; openTodos: number };
+  dueThisWeek: PostSummary[];
+  managed: PostSummary[];
+  managedAll: boolean;
+  weekEnd: number;
+}
