@@ -269,3 +269,49 @@ func TestBrowse(t *testing.T) {
 		t.Fatal("없는 폴더인데 오류가 없어요")
 	}
 }
+
+func TestPollRoundTrip(t *testing.T) {
+	e := newEnv(t, t.TempDir())
+	for _, anon := range []bool{false, true} {
+		due := time.Now().Add(48 * time.Hour).UnixMilli()
+		in := posts.Input{Category: posts.CategoryTodo, Title: "회식 날짜", BodyFormat: posts.FormatHTML, DueAt: &due, TargetType: posts.TargetAll,
+			Poll: &posts.Poll{Multi: true, Other: true, Anonymous: anon, Options: []posts.PollOption{{Label: "목"}, {Label: "금"}}}}
+		if err := e.ps.Normalize(e.ctx, &in); err != nil {
+			t.Fatal(err)
+		}
+		id, err := e.ps.Create(e.ctx, "kim", in, posts.Body{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, _ := e.ps.Get(e.ctx, id)
+		e.ps.Vote(e.ctx, p, "kim", []int64{p.Poll.Options[0].ID, p.Poll.Options[1].ID}, "")
+		e.ps.Vote(e.ctx, p, "lee", nil, "다음 주")
+		f, _, err := e.w.Build(e.ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if f.Poll == nil || f.Poll.Voters != 2 || f.Poll.Results[0].Count != 1 || len(f.Poll.Others) != 1 {
+			t.Fatalf("파일 투표 = %+v", f.Poll)
+		}
+		raw, _ := json.Marshal(f)
+		if anon && (strings.Contains(string(raw), `"choices"`) || strings.Contains(string(raw), `"other":"다음`)) {
+			t.Errorf("익명인데 파일에 누가 무엇을 골랐는지 있어요: %s", raw)
+		}
+		e2 := newEnv(t, t.TempDir())
+		got, err := (&Restorer{DB: e2.ps.DB, Uploads: e2.up}).Restore(e2.ctx, []InFile{{Name: "post.json", Data: raw}}, "kim")
+		if err != nil {
+			t.Fatal(err)
+		}
+		p2, _ := e2.ps.Get(e2.ctx, got.ID)
+		res, _ := e2.ps.PollResult(e2.ctx, p2, "kim")
+		if p2.Poll == nil || !p2.Poll.Multi || p2.Poll.Anonymous != anon || res.Voters != 2 {
+			t.Fatalf("되살린 투표 = %+v %+v", p2.Poll, res)
+		}
+		if !anon && (res.Options[0].Count != 1 || res.Options[1].Count != 1 || len(res.Others) != 1 || len(res.Mine) != 2) {
+			t.Errorf("되살린 결과 = %+v", res)
+		}
+		if anon && len(got.Notes) == 0 {
+			t.Errorf("익명 되살리기 안내가 없어요")
+		}
+	}
+}

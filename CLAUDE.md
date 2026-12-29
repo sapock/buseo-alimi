@@ -56,7 +56,7 @@
   - 사람 알아보기 순서: (`--dev`일 때만) `X-Dev-As` 헤더 → 로그인 쿠키(HMAC) → 접속 IP가 명단에 있음 → 없으면 ID 입력. 관리자 = `alimi.toml`의 `admins` ∪ 명단의 관리자 체크.
   - 오류 응답 형식 `{"error":{"code","message"}}`. 입력 오류는 패키지의 `ValidationError` → 400, 없는 것/볼 수 없는 것 → 404, 고칠 권한 없음 → 403.
   - **권한·검사는 서버에서** 하고 화면은 결과만 반영. 바꾸는 작업에는 `audit.Log`로 변경 기록을 남겨요.
-  - 바뀌면 SSE로 알려요: `post.changed{id}`, `post.deleted{id}`, `response.changed{postId}`, `members.changed`, `feedback.changed{id}`. 화면(`Layout.tsx`의 `useLiveInvalidation`)은 이벤트를 받으면 관련 쿼리만 다시 불러와요. 새 이벤트를 만들면 거기에도 추가.
+  - 바뀌면 SSE로 알려요: `post.changed{id}`, `post.deleted{id}`, `response.changed{postId}`, `members.changed`, `feedback.changed{id}`(투표는 `response.changed`+`post.changed`). 화면(`Layout.tsx`의 `useLiveInvalidation`)은 이벤트를 받으면 관련 쿼리만 다시 불러와요. 새 이벤트를 만들면 거기에도 추가.
 - 글 규칙(구현계획 3장)
   - 보기: 관리자 ∨ 글쓴이 ∨ 공동 담당자 ∨ 대상자('부서 전체'면 활성 부서원 모두). 휴지통 글은 고칠 수 있는 사람만. 볼 수 없으면 **404**(있는지도 숨김).
   - 고치기: 글쓴이 ∨ 공동 담당자 ∨ 관리자, 아니면 403. 응답 명단(누가 완료/미응답)도 이 사람들만.

@@ -240,6 +240,11 @@ function TodoRow({ t, open, onToggle }: { t: PostSummary; open: boolean; onToggl
           onClick={(e) => e.stopPropagation()}
           className="block truncate font-medium hover:text-brand-700 hover:underline"
         >
+          {t.poll && (
+            <span className="mr-1.5 rounded bg-violet-50 px-1.5 py-0.5 text-[11px] font-semibold text-violet-700">
+              투표
+            </span>
+          )}
           {t.title}
         </Link>
         <p className="truncate text-[13px] text-zinc-500">

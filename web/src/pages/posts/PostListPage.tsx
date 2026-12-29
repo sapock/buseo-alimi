@@ -94,7 +94,7 @@ export function PostRows({
               to={`/posts/${p.id}`}
               className="flex items-center gap-3.5 px-4 py-3.5 transition-colors hover:bg-zinc-50/80 sm:px-5"
             >
-              <CategoryIcon category={p.category} muted={closed} />
+              <CategoryIcon category={p.category} muted={closed} poll={p.poll} />
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
                   {fresh && (
@@ -147,7 +147,7 @@ export function PostRows({
               </div>
               {p.myRespondedAt ? (
                 <Badge tone="green">
-                  <Check size={12} strokeWidth={3} /> 내 완료
+                  <Check size={12} strokeWidth={3} /> {p.poll ? "내 투표" : "내 완료"}
                 </Badge>
               ) : (
                 <DueBadge dueAt={p.dueAt} status={p.status} />

@@ -167,12 +167,36 @@ export interface Post {
   targets: Person[];
   editors: Person[];
   links: PostLink[];
+  /** 투표 Todo만(완료 체크 Todo·공지는 null) */
+  poll: Poll | null;
   status: PostStatus;
   source: "manual" | "merge_master";
   createdAt: number;
   updatedAt: number;
   doneAt: number | null;
   trashedAt: number | null;
+}
+
+export interface PollOption {
+  /** 새 선택지는 0 */
+  id: number;
+  label: string;
+}
+
+export interface Poll {
+  multi: boolean;
+  anonymous: boolean;
+  other: boolean;
+  options: PollOption[];
+}
+
+export interface PollResult {
+  voters: number;
+  /** 익명이면 voters가 null */
+  options: { id: number; label: string; count: number; voters: Person[] | null }[];
+  others: { text: string; person: Person | null }[];
+  mine: number[];
+  myOther: string;
 }
 
 export interface PostSummary {
@@ -187,6 +211,7 @@ export interface PostSummary {
   updatedAt: number;
   trashedAt: number | null;
   mine: boolean;
+  poll: boolean;
   source: "manual" | "merge_master";
   /** Todo만: 대상자 수, 완료한 대상자 수, 내가 완료한 시각 */
   targetCount: number;
@@ -215,6 +240,8 @@ export interface PostView {
   isTarget: boolean;
   progress: Progress | null;
   myResponse: MyResponse | null;
+  /** 투표 Todo만: 결과(글을 볼 수 있는 사람 모두에게) */
+  pollResult?: PollResult;
   /** 고칠 수 있는 사람에게만, 완료·보관 글일 때: 백업 파일 폴더와 쓴 시각(아직이면 null). */
   backup?: { path: string; at: number | null };
 }
@@ -238,6 +265,7 @@ export interface PostInput {
   targets: string[];
   editors: string[];
   links: PostLink[];
+  poll: Poll | null;
 }
 
 export interface Upload {
@@ -261,11 +289,16 @@ export interface Respondent extends Person {
   memo: string;
   respondedAt: number | null;
   by?: string;
+  /** 투표(익명 아님)만 */
+  choices?: string[];
+  other?: string;
 }
 
 export interface Responses {
   done: Respondent[];
   pending: Respondent[];
+  poll: boolean;
+  anonymous: boolean;
 }
 
 export interface DashboardData {

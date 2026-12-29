@@ -69,6 +69,9 @@ func (s *Store) Respond(ctx context.Context, p Post, member, memo string) (compl
 	if err := canRespond(p, member); err != nil {
 		return false, err
 	}
+	if p.Poll != nil {
+		return false, invalid("투표 Todo예요. 선택지를 골라 투표해 주세요")
+	}
 	memo = strings.TrimSpace(memo)
 	if utf8.RuneCountInString(memo) > MaxMemo {
 		return false, invalid("메모는 %d자까지 쓸 수 있어요", MaxMemo)
@@ -89,26 +92,27 @@ func (s *Store) Respond(ctx context.Context, p Post, member, memo string) (compl
 	if n, _ := res.RowsAffected(); n == 0 {
 		return false, ErrForbidden // 명단에 없거나 비활성
 	}
-	var done, total int
-	var fixed bool
-	if err := tx.QueryRowContext(ctx, `SELECT `+sqlDoneCount+`, `+sqlTargetCount+`, p.targets_fixed FROM posts p WHERE p.id = ?`, p.ID).
-		Scan(&done, &total, &fixed); err != nil {
+	if completed, err = completeIfAll(ctx, tx, p, now); err != nil {
 		return false, err
-	}
-	if total > 0 && done >= total {
-		if err := complete(ctx, tx, p.ID, p.TargetType, fixed, now); err != nil {
-			return false, err
-		}
-		completed = true
 	}
 	return completed, tx.Commit()
 }
 
-// Unrespond는 member의 완료를 취소한다(글이 진행 중일 때만).
+// Unrespond는 member의 완료(투표면 투표)를 취소한다(글이 진행 중일 때만).
 func (s *Store) Unrespond(ctx context.Context, p Post, member string) error {
 	if err := canRespond(p, member); err != nil {
 		return err
 	}
-	_, err := s.DB.ExecContext(ctx, `DELETE FROM responses WHERE post_id = ? AND member_id = ? COLLATE NOCASE`, p.ID, member)
-	return err
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM poll_votes WHERE post_id = ? AND member_id = ? COLLATE NOCASE`, p.ID, member); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM responses WHERE post_id = ? AND member_id = ? COLLATE NOCASE`, p.ID, member); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
