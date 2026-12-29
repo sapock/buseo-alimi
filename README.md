@@ -3,20 +3,31 @@
 부서 공지와 조사·작성 요청(Todo)을 한곳에 모아 마감일을 놓치지 않게 돕는 사내 웹 서비스예요.
 공유PC 한 대에 실행 파일 하나(`alimi.exe`)를 Windows 서비스로 띄우면, 부서원은 브라우저로 `http://<공유PC IP>:8070`에 접속해요.
 
-- 설계: [`docs/설계안.md`](docs/설계안.md)
-- 구현 계획·진행 상황: [`docs/구현계획.md`](docs/구현계획.md)
+- **공유PC 설치·운영·업데이트·복구**: [`docs/배포-절차서.md`](docs/배포-절차서.md) ← 처음이면 여기부터
+- 시범 운영 계획: [`docs/시범운영.md`](docs/시범운영.md)
+- 새 버전 시험 방법: [`docs/공유PC-시험.md`](docs/공유PC-시험.md)
+- 설계: [`docs/설계안.md`](docs/설계안.md) · 구현 계획·진행 상황: [`docs/구현계획.md`](docs/구현계획.md)
+- 개발 규칙(다른 PC·세션에서 이어 갈 때): [`CLAUDE.md`](CLAUDE.md)
 
-> **지금 상태: 1단계(부서원 명단·로그인)** — 명단 엑셀 올리기, IP·ID로 사람 알아보기, 관리자 지정까지 됐어요. 글 기능은 2단계에서.
-> [처음 설정](#처음-설정-부서원-명단) → [0단계 확인](#공유pc에서-0단계-확인하기) 순서로 해 주세요.
+> **지금 상태: 6단계(시범 운영) 준비 완료** — 공지·Todo 쓰기(메일 붙여넣기), 목록·검색, 완료 응답·실시간 반영, 현황(대시보드)·미응답자 이름 복사·엑셀,
+> 자동 완료·보관, 완료 글 파일 백업(폴더 고르기)·되살리기, 매일 DB 사본, 의견 보내기, 부하 시험까지 됐어요.
+> 다음: 시범 사용 1주 → 정식 오픈 → 7단계(merge-master 연동).
 
 ## 구조
 
 ```
-cmd/alimi/          실행 파일 (run · install · uninstall · start · stop · restart · status · backup · version)
+cmd/alimi/          실행 파일 (run · install · uninstall · start · stop · restart · status · backup · excel · loadtest · version)
 internal/
-  app/              설정·DB·HTTP 서버를 묶어 띄우고 멈춤
+  app/              설정·DB·HTTP 서버·자동 작업을 묶어 띄우고 멈춤
   auth/             사람 알아보기(쿠키 → IP), 로그인 쿠키, 관리자 판단
   members/          부서원 명단 저장·값 검사, 엑셀 읽기·비교·반영·내보내기
+  posts/            공지·Todo 저장·권한·목록·검색(FTS5)·응답·대시보드·자동 상태 전이
+  content/          본문 HTML 소독·마크다운·이미지 주소 다루기
+  uploads/          붙여넣은 이미지 저장·내주기·정리
+  archive/          완료 글 파일 백업(post.json)·되살리기·백업 폴더 고르기·매일 DB 사본
+  scheduler/        1분마다 자동 완료·보관, 휴지통·이미지 정리
+  loadtest/         부하 시험(alimi loadtest)
+  excelcom/         엑셀에 열린 명단 읽기(Windows COM, alimi excel)
   audit/            변경 기록(audit_log)
   config/           alimi.toml 읽기 (없으면 설명이 달린 기본 파일 생성)
   db/               SQLite(WAL) 열기, 마이그레이션(migrations/*.sql), VACUUM INTO 백업
@@ -25,9 +36,9 @@ internal/
   winsvc/           Windows 서비스 등록, 방화벽 규칙, 절전 막기
   webui/            빌드된 웹 화면을 실행 파일에 넣는 곳 (dist/app은 빌드 결과, git에 없음)
   logging/ netinfo/ buildinfo/
-web/                React + Vite + TypeScript + Tailwind (화면)
+web/                React 19 + Vite + TypeScript + Tailwind 4 + TanStack Query + TipTap (화면)
 scripts/build.sh    웹 빌드 → Windows·Linux 실행 파일
-docs/               설계안·구현 계획
+docs/               설계안·구현 계획·배포 절차서·시범 운영·공유PC 시험
 ```
 
 ## 개발
@@ -59,34 +70,14 @@ SQLite 드라이버가 CGO 없는 `modernc.org/sqlite`라서 Linux·macOS에서�
 
 ## 공유PC에 설치하기
 
-1. `alimi.exe`를 고정 폴더에 둬요. 예: `C:\BuseoAlimi\alimi.exe`
-   (방화벽 허용은 실행 파일 경로 기준이라, 업데이트할 때도 같은 자리에 같은 이름으로 바꿔 넣어요.)
-2. 시작 메뉴에서 **명령 프롬프트를 오른쪽 클릭 → 관리자 권한으로 실행**한 뒤:
+자세한 순서(준비 → 설치 → 처음 설정 → 확인 → 운영 → 업데이트 → 복구)는 **[`docs/배포-절차서.md`](docs/배포-절차서.md)** 에 있어요. 요약:
 
-   ```bat
-   cd C:\BuseoAlimi
-   alimi.exe install
-   ```
+1. `alimi.exe`를 `C:\BuseoAlimi\`에 두고, 관리자 권한 명령 프롬프트에서 `alimi.exe install`
+2. 공유PC에서 `http://localhost:8070` → 관리 › 부서원에 명단 올리기 → 관리자 지정
+3. 관리 › 백업에서 글 백업 폴더·DB 사본 폴더 고르기
+4. 다른 PC에서 `http://<공유PC IP>:8070` 접속 확인, 재부팅 뒤 자동 시작 확인, `alimi.exe loadtest --id <ID>`
 
-   서비스 등록 → 방화벽 허용(TCP 8070) → 서비스 시작까지 한 번에 하고, 접속 주소를 보여 줘요.
-3. 데이터는 `C:\ProgramData\BuseoAlimi\`에 생겨요: `alimi.toml`(설정), `alimi.db`, `logs\alimi.log`, `backups\`.
-
-| 명령 (관리자 권한) | 내용 |
-|---|---|
-| `alimi.exe status` | 서비스 상태와 접속 주소 |
-| `alimi.exe restart` | 설정(`alimi.toml`)을 고친 뒤 다시 시작 |
-| `alimi.exe stop` / `start` | 멈춤 / 시작 |
-| `alimi.exe backup` | DB 사본을 `backups\`에 만들기 |
-| `alimi.exe uninstall` | 서비스·방화벽 규칙 제거 (데이터 폴더는 남김) |
-
-**업데이트**: `alimi.exe stop` → 파일 교체 → `alimi.exe start`. DB 구조가 바뀌는 버전이면 시작할 때 `backups\alimi-before-v*.db` 사본을 먼저 만들어요.
-
-**시험 순서**: 새 버전을 올린 뒤 무엇을 어떻게 확인하는지는 [`docs/공유PC-시험.md`](docs/공유PC-시험.md)에 있어요.
-
-**공유PC 운영 시 주의**
-- 전원 옵션에서 **절전 안 함**으로 두세요. 서비스도 실행 중에는 유휴 절전을 막지만, 전원 설정이 가장 확실해요.
-- 서비스 계정(LocalSystem)은 **네트워크 드라이브에 쓸 수 없어요.** 백업 폴더는 로컬에 두는 것을 권장해요.
-- 보안 프로그램이 서명 없는 실행 파일·서비스 등록을 막으면 IT에 예외를 요청해야 해요.
+데이터는 `C:\ProgramData\BuseoAlimi\`(`alimi.toml`, `alimi.db`, `uploads\`, `archive\`, `backups\`, `logs\alimi.log`).
 
 ## 처음 설정 (부서원 명단)
 
@@ -115,45 +106,6 @@ SQLite 드라이버가 CGO 없는 `modernc.org/sqlite`라서 Linux·macOS에서�
 > 같은 PC에서 `localhost`로 열면 IP가 `127.0.0.1`로 보여서 IP로는 알아보지 못해요. 자기 PC의 IP로 알아보는지 시험하려면
 > 그 PC에서 `http://<자기 IP>:8070` 으로 열어요.
 
-## 공유PC에서 0단계 확인하기
-
-### A. 포트 확인 (설치 전)
-```bat
-netstat -ano | findstr :8070
-```
-아무것도 안 나오면 비어 있어요. 사용 중이면 `C:\ProgramData\BuseoAlimi\alimi.toml`의 `port`를 바꾸세요.
-
-### B. 먼저 콘솔로 실행해 보기 (서비스 등록 없이)
-```bat
-alimi.exe run --dev
-```
-- 창에 찍히는 `접속 주소(다른 PC)`를 확인해요. 처음 실행하면 Windows 방화벽이 허용할지 물어요 → **허용**.
-- 공유PC 브라우저: `http://localhost:8070` → 관리 › 설치 확인 화면, 상태 **정상**
-- **다른 PC 브라우저**: `http://<공유PC IP>:8070` → 명단에 있으면 자기 이름이, 없으면 ID 입력 화면(이 PC의 IP 표시)이 떠요. `http://<공유PC IP>:8070/api/whoami` 의 IP가 **그 PC의 실제 IP**와 같아야 해요(부서원 식별이 IP 기준이에요).
-- Ctrl+C로 멈춰요.
-
-### C. 실시간 알림 (B 상태에서)
-- 다른 PC 두 대(또는 한 PC의 두 창)에서 **관리 › 실시간 시험** 화면을 열어요.
-- 한쪽에서 메시지를 보내면 다른 쪽에 새로 고침 없이 바로 떠야 해요.
-
-### D. 메일 붙여넣기
-- **관리 › 붙여넣기 시험** 화면에서 표·이미지가 들어간 사내 메일 본문을 복사해 붙여요.
-- '판정'을 확인하고 **요약 복사**(또는 보고서 내려받기) 결과를 공유해 주세요. 이 결과로 2단계 편집기에서 이미지를 어떻게 다룰지 정해요.
-- 붙여넣은 내용은 브라우저 안에만 있고 서버로 보내지 않아요.
-
-### E. 서비스로 설치
-- 관리자 권한 명령 프롬프트에서 `alimi.exe install`
-- 다른 PC에서 `http://<공유PC IP>:8070/api/health` → `"status":"ok"`
-- **공유PC를 재부팅**한 뒤(로그인하지 않아도) 다시 열리는지 확인해요.
-
 ## 문제 해결
 
-| 증상 | 확인할 것 |
-|---|---|
-| `8070 포트를 이미 다른 프로그램이 쓰고 있어요` | `netstat -ano \| findstr :8070` → `tasklist /FI "PID eq <번호>"`로 프로그램 확인, 또는 `port` 변경 |
-| 공유PC에서는 열리는데 다른 PC에서 안 열림 | 방화벽: `netsh advfirewall firewall show rule name=BuseoAlimi`. 규칙이 없으면 `alimi.exe restart`(서비스가 시작할 때 규칙을 다시 만들어요) |
-| '내 접속 IP'가 모든 PC에서 같음 | 중간에 프록시·NAT가 있어요 — IP 식별을 쓸 수 없으니 알려 주세요 |
-| 서비스가 시작되지 않음 | `C:\ProgramData\BuseoAlimi\logs\alimi.log` 마지막 줄 |
-| `관리자 권한이 필요해요` | 명령 프롬프트를 '관리자 권한으로 실행'해서 다시 |
-| 관리자를 모두 해제해 관리 화면에 못 들어감 | 공유PC에서 `localhost`로 열면 다시 '첫 설정'이 돼요. 또는 `alimi.toml`의 `admins`에 ID를 넣고 `alimi.exe restart` |
-| 내 PC인데 ID를 물어봄 | 관리 › 부서원에서 그 사람의 IP가 지금 PC의 IP(관리 › 설치 확인의 '내 접속 IP')와 같은지 확인 |
+[`docs/배포-절차서.md` 8장](docs/배포-절차서.md#8-문제-해결)을 보세요. 원인을 모르겠으면 `C:\ProgramData\BuseoAlimi\logs\alimi.log` 끝부분과 화면 캡처를 함께 알려 주세요.

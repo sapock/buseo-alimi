@@ -5,6 +5,7 @@
 //	alimi uninstall  서비스 등록 해제 + 방화벽 규칙 삭제 (데이터는 남김)
 //	alimi start | stop | restart | status
 //	alimi backup     DB 사본 만들기
+//	alimi loadtest   부하 시험(읽기만)
 //	alimi version
 package main
 
@@ -46,6 +47,7 @@ const usage = `부서 알리미 %s
   status     서비스 상태
   backup     DB 사본 만들기
   excel      이 PC의 엑셀에 열린 명단을 읽어 알리미로 보내기 (DRM 파일용)
+  loadtest   부하 시험: 부서원 N명이 동시에 쓰는 상황을 흉내 내 응답 시간 재기 (읽기만 함)
   version    버전 보기
 
 공통 옵션:
@@ -60,6 +62,7 @@ run 옵션:
   alimi install
   alimi backup --out D:\백업\alimi.db
   alimi excel --server http://10.1.2.3:8070
+  alimi loadtest --server http://10.1.2.3:8070 --id hong --clients 60 --duration 1m
 `
 
 func main() {
@@ -83,6 +86,8 @@ func main() {
 		err = cmdStatus(args)
 	case "backup":
 		err = cmdBackup(args)
+	case "loadtest":
+		err = cmdLoadtest(args)
 	case "excel":
 		err = cmdExcel(args, os.Stdin, os.Stdout)
 		if err != nil {
