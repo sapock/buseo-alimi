@@ -9,6 +9,7 @@ import {
   Search,
   Trash2,
   X,
+  Archive,
 } from "lucide-react";
 
 import { Card, Notice, Segmented, cx } from "../components/ui";
@@ -206,12 +207,20 @@ export function HomePage() {
               ["authored", "내가 쓴 글"],
             ]}
           />
-          <Link
-            to="/trash"
-            className="inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-900"
-          >
-            <Trash2 size={15} /> 휴지통
-          </Link>
+          <div className="flex items-center gap-4">
+            <Link
+              to="/archive"
+              className="inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-900"
+            >
+              <Archive size={15} /> 보관함
+            </Link>
+            <Link
+              to="/trash"
+              className="inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-900"
+            >
+              <Trash2 size={15} /> 휴지통
+            </Link>
+          </div>
         </div>
 
         <div className="surface flex flex-wrap items-center gap-2 p-2.5">

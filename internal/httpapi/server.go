@@ -15,6 +15,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
+	"github.com/sapock/buseo-alimi/internal/archive"
 	"github.com/sapock/buseo-alimi/internal/auth"
 	"github.com/sapock/buseo-alimi/internal/events"
 	"github.com/sapock/buseo-alimi/internal/members"
@@ -36,6 +37,9 @@ type Deps struct {
 	Members *members.Store
 	Posts   *posts.Store
 	Uploads *uploads.Store
+	// 5단계: 글 백업·되살리기·DB 사본(없으면 그 API는 503).
+	Backup   *archive.Service
+	Restorer *archive.Restorer
 }
 
 // New는 전체 라우터를 만든다.
@@ -82,6 +86,7 @@ func New(d Deps) http.Handler {
 				m.Get("/dashboard", h.dashboard)
 				m.Get("/dashboard/export.xlsx", h.dashboardExport)
 				m.Delete("/posts/{id}/response", h.unrespond)
+				m.Post("/posts/{id}/backup", h.writePostBackup)
 				m.Post("/uploads", h.upload)
 				m.Post("/content/preview", h.preview)
 			})
@@ -97,6 +102,13 @@ func New(d Deps) http.Handler {
 				a.Post("/members/import/apply", h.importApply)
 				a.Get("/members/import/preview/{token}", h.importPreviewToken)
 				a.Get("/admin/id-logins", h.idLogins)
+				a.Get("/admin/backup", h.backupStatus)
+				a.Put("/admin/backup", h.backupSettings)
+				a.Post("/admin/backup/db", h.backupDBNow)
+				a.Post("/admin/backup/run", h.backupRunNow)
+				a.Get("/admin/fs", h.browseFolders)
+				a.Post("/admin/fs/mkdir", h.makeFolder)
+				a.Post("/admin/restore", h.restorePostFile)
 			})
 
 			if d.Dev {

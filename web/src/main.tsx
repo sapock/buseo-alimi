@@ -15,7 +15,9 @@ import { MembersPage } from "./pages/admin/MembersPage";
 import { SseSpikePage } from "./pages/admin/SseSpikePage";
 import { SystemPage } from "./pages/admin/SystemPage";
 import { PostDetailPage } from "./pages/posts/PostDetailPage";
+import { ArchivePage } from "./pages/posts/ArchivePage";
 import { TrashPage } from "./pages/posts/PostListPage";
+import { BackupPage } from "./pages/admin/BackupPage";
 
 // 편집기(TipTap)는 무거워서 그 화면을 열 때만 불러온다.
 const PasteSpikePage = lazy(() =>
@@ -60,11 +62,13 @@ createRoot(document.getElementById("root")!).render(
             />
             <Route path="posts/:id" element={<PostDetailPage />} />
             <Route path="trash" element={<TrashPage />} />
+            <Route path="archive" element={<ArchivePage />} />
             <Route path="dashboard" element={<DashboardPage />} />
             <Route path="admin" element={<AdminLayout />}>
               <Route index element={<Navigate to="members" replace />} />
               <Route path="members" element={<MembersPage />} />
               <Route path="id-logins" element={<IdLoginsPage />} />
+              <Route path="backup" element={<BackupPage />} />
               <Route path="system" element={<SystemPage />} />
               <Route
                 path="paste"

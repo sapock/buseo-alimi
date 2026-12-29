@@ -3,6 +3,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import {
   AlertTriangle,
+  Archive,
+  HardDriveDownload,
   ArrowLeft,
   CalendarClock,
   Check,
@@ -29,7 +31,7 @@ import {
   type Responses,
 } from "../../api/client";
 import { CategoryChip, DueBadge, StatusChip } from "../../components/PostBits";
-import { Avatar, Button, buttonClass, inputBase, Notice, Segmented } from "../../components/ui";
+import { Avatar, Button, buttonClass, cx, inputBase, Notice, Segmented } from "../../components/ui";
 import { copyText } from "../../lib/clipboard";
 import { formatDue, fromInputs, toInputs } from "../../lib/due";
 import { formatTime } from "../../lib/format";
@@ -61,6 +63,11 @@ export function PostDetailPage() {
     },
   });
 
+  const backupNow = useMutation({
+    mutationFn: () => send<{ path: string }>("POST", `/api/posts/${id}/backup`),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["post", Number(id)] }),
+  });
+
   if (q.isPending) return <p className="text-sm text-zinc-500">불러오는 중…</p>;
   if (q.error) {
     return (
@@ -70,14 +77,17 @@ export function PostDetailPage() {
       </div>
     );
   }
-  const { post: p, canEdit, isTarget, progress, myResponse } = q.data;
+  const { post: p, canEdit, isTarget, progress, myResponse, backup } = q.data;
+  const archived = p.status === "archived";
   const trashed = p.status === "trashed";
 
   return (
     <article className="space-y-5">
       <div className="flex items-center justify-between gap-2">
         <BackLink />
-        {canEdit && !trashed && <Actions id={p.id} status={p.status} onAct={act.mutate} />}
+        {canEdit && !trashed && (
+          <Actions id={p.id} status={p.status} onAct={act.mutate} onBackup={() => backupNow.mutate()} />
+        )}
       </div>
 
       {failed.length > 0 && (
@@ -103,6 +113,19 @@ export function PostDetailPage() {
               </li>
             ))}
           </ul>
+        </Notice>
+      )}
+
+      {archived && (
+        <Notice tone="gray" icon={<Archive size={17} />}>
+          보관함에 있는 글이에요({p.doneAt && `완료 ${formatTime(p.doneAt)}`}). 읽기만 할 수 있어요
+          {canEdit && " — 고치려면 ⋯ › 다시 열기"}.
+        </Notice>
+      )}
+      {backupNow.error && <Notice tone="red">{backupNow.error.message}</Notice>}
+      {backupNow.data && (
+        <Notice tone="green" icon={<CheckCircle2 size={17} />}>
+          백업 파일을 다시 썼어요: <code className="break-all">{backupNow.data.path}</code>
         </Notice>
       )}
 
@@ -196,6 +219,18 @@ export function PostDetailPage() {
             {progress && (
               <Meta icon={<CheckCircle2 size={16} />} label="완료 현황">
                 <ProgressBar done={progress.done} total={progress.total} />
+              </Meta>
+            )}
+            {backup && (
+              <Meta icon={<HardDriveDownload size={16} />} label="백업 파일">
+                {backup.at ? (
+                  <span className="text-[13px]">
+                    <code className="break-all text-zinc-700">{backup.path}</code>
+                    <span className="block text-zinc-400">{formatTime(backup.at)}에 씀</span>
+                  </span>
+                ) : (
+                  <span className="text-[13px] text-zinc-500">곧 써요(1분 안)</span>
+                )}
               </Meta>
             )}
             {p.editors.length > 0 && (
@@ -530,7 +565,17 @@ function DueRow({
   );
 }
 
-function Actions({ id, status, onAct }: { id: number; status: string; onAct: (a: Act) => void }) {
+function Actions({
+  id,
+  status,
+  onAct,
+  onBackup,
+}: {
+  id: number;
+  status: string;
+  onAct: (a: Act) => void;
+  onBackup: () => void;
+}) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -539,23 +584,34 @@ function Actions({ id, status, onAct }: { id: number; status: string; onAct: (a:
     document.addEventListener("mousedown", close);
     return () => document.removeEventListener("mousedown", close);
   }, [open]);
+  const isOpen = status === "open";
+  const archived = status === "archived";
   const toggleDone = () =>
-    onAct({ method: "POST", path: "/status", body: { status: status === "open" ? "done" : "open" } });
+    onAct({ method: "POST", path: "/status", body: { status: isOpen ? "done" : "open" } });
   const trash = () => {
     if (window.confirm("이 글을 휴지통으로 옮길까요? 30일 안에는 되살릴 수 있어요."))
       onAct({ method: "DELETE", path: "" });
   };
+  const item = "flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-sm text-zinc-700 hover:bg-zinc-50";
+  const pick = (f: () => void) => () => {
+    setOpen(false);
+    f();
+  };
   return (
     <div ref={ref} className="relative flex items-center gap-2">
-      <Link to={`/posts/${id}/edit`} className={buttonClass("secondary", "sm")}>
-        <Pencil size={14} /> 수정
-      </Link>
-      <span className="hidden sm:contents">
-        <Button size="sm" onClick={toggleDone}>
-          {status === "open" ? <CheckCircle2 size={14} /> : <RotateCcw size={14} />}
-          {status === "open" ? "완료 처리" : "다시 열기"}
-        </Button>
-      </span>
+      {!archived && (
+        <Link to={`/posts/${id}/edit`} className={buttonClass("secondary", "sm")}>
+          <Pencil size={14} /> 수정
+        </Link>
+      )}
+      {!archived && (
+        <span className="hidden sm:contents">
+          <Button size="sm" onClick={toggleDone}>
+            {isOpen ? <CheckCircle2 size={14} /> : <RotateCcw size={14} />}
+            {isOpen ? "완료 처리" : "다시 열기"}
+          </Button>
+        </span>
+      )}
       <Button
         size="sm"
         variant="ghost"
@@ -566,24 +622,28 @@ function Actions({ id, status, onAct }: { id: number; status: string; onAct: (a:
         <MoreHorizontal size={18} />
       </Button>
       {open && (
-        <div className="absolute top-full right-0 z-10 mt-2 w-44 rounded-xl bg-white p-1.5 shadow-xl ring-1 ring-zinc-900/10">
-          <button
-            type="button"
-            onClick={() => {
-              setOpen(false);
-              toggleDone();
-            }}
-            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-sm text-zinc-700 hover:bg-zinc-50 sm:hidden"
-          >
-            {status === "open" ? <CheckCircle2 size={16} /> : <RotateCcw size={16} />}
-            {status === "open" ? "완료 처리" : "다시 열기"}
+        <div className="absolute top-full right-0 z-10 mt-2 w-52 rounded-xl bg-white p-1.5 shadow-xl ring-1 ring-zinc-900/10">
+          <button type="button" onClick={pick(toggleDone)} className={cx(item, !archived && "sm:hidden")}>
+            {isOpen ? <CheckCircle2 size={16} /> : <RotateCcw size={16} />}
+            {isOpen ? "완료 처리" : "다시 열기"}
           </button>
+          {status === "done" && (
+            <button
+              type="button"
+              onClick={pick(() => onAct({ method: "POST", path: "/status", body: { status: "archived" } }))}
+              className={item}
+            >
+              <Archive size={16} /> 보관함으로 옮기기
+            </button>
+          )}
+          {!isOpen && (
+            <button type="button" onClick={pick(onBackup)} className={item}>
+              <HardDriveDownload size={16} /> 백업 파일 다시 쓰기
+            </button>
+          )}
           <button
             type="button"
-            onClick={() => {
-              setOpen(false);
-              trash();
-            }}
+            onClick={pick(trash)}
             className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-sm text-red-600 hover:bg-red-50"
           >
             <Trash2 size={16} /> 삭제

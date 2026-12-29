@@ -5,6 +5,7 @@ import { useMe } from "../../hooks/useMe";
 const tabs = [
   { to: "members", label: "부서원" },
   { to: "id-logins", label: "ID로 들어온 접속" },
+  { to: "backup", label: "백업" },
   { to: "system", label: "설치 확인" },
   { to: "paste", label: "붙여넣기 시험" },
   { to: "sse", label: "실시간 시험" },
@@ -25,7 +26,7 @@ export function AdminLayout() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">관리</h1>
-        <p className="mt-1 text-sm text-zinc-500">부서원 명단과 설치 상태를 관리해요.</p>
+        <p className="mt-1 text-sm text-zinc-500">부서원 명단, 백업, 설치 상태를 관리해요.</p>
       </div>
       <nav className="flex w-fit max-w-full gap-0.5 overflow-x-auto rounded-xl bg-zinc-100 p-1 [scrollbar-width:none]">
         {tabs.map((t) => (

@@ -10,9 +10,11 @@ import (
 	"net"
 	"net/http"
 	"path/filepath"
+	"sync"
 	"syscall"
 	"time"
 
+	"github.com/sapock/buseo-alimi/internal/archive"
 	"github.com/sapock/buseo-alimi/internal/auth"
 	"github.com/sapock/buseo-alimi/internal/buildinfo"
 	"github.com/sapock/buseo-alimi/internal/config"
@@ -53,7 +55,8 @@ func Run(ctx context.Context, cfg config.Config, opt Options) error {
 	}
 	defer conn.Close()
 
-	mres, err := db.Migrate(ctx, conn, cfg.BackupDir)
+	// 관리 화면에서 고른 DB 사본 폴더가 있으면 업데이트 전 사본도 거기에 둔다.
+	mres, err := db.Migrate(ctx, conn, archive.ReadBackupDir(ctx, conn, cfg.BackupDir))
 	if err != nil {
 		return err
 	}
@@ -107,16 +110,29 @@ func Run(ctx context.Context, cfg config.Config, opt Options) error {
 		ArchiveAfterDoneDays:     cfg.Auto.ArchiveAfterDoneDays,
 	}}
 	uploadStore := &uploads.Store{Dir: filepath.Join(cfg.DataDir, "uploads"), DB: conn}
+	dirs := &archive.Dirs{DB: conn, DefaultArchive: cfg.ArchiveDir, DefaultBackup: cfg.BackupDir}
+	backupSvc := &archive.Service{DB: conn, Dirs: dirs, Keep: cfg.BackupKeep,
+		Writer: &archive.Writer{DB: conn, Posts: postStore, Dirs: dirs, UploadsDir: uploadStore.Dir}}
+	slog.Info("백업 폴더", "글", dirs.Archive(ctx), "DB", dirs.Backup(ctx))
 	handler := httpapi.New(httpapi.Deps{
 		DB: conn, Hub: hub, Web: webui.FS(), Version: buildinfo.Version, Started: started, Dev: opt.Dev,
 		Auth: authSvc, Members: store,
-		Posts:   postStore,
-		Uploads: uploadStore,
+		Posts:    postStore,
+		Uploads:  uploadStore,
+		Backup:   backupSvc,
+		Restorer: &archive.Restorer{DB: conn, Uploads: uploadStore},
 	})
 
+	// 자동 작업은 멈출 때 끝날 때까지 기다린 뒤 DB를 닫는다(defer는 거꾸로 돈다).
 	schedCtx, stopSched := context.WithCancel(ctx)
+	var bg sync.WaitGroup
+	defer bg.Wait()
 	defer stopSched()
-	go (&scheduler.Scheduler{Posts: postStore, Uploads: uploadStore, Hub: hub, DB: conn, TrashDays: cfg.Auto.TrashPurgeDays}).Run(schedCtx)
+	bg.Go(func() { backupSvc.Run(schedCtx) })
+	bg.Go(func() {
+		(&scheduler.Scheduler{OnChange: backupSvc.Kick, Posts: postStore, Uploads: uploadStore, Hub: hub, DB: conn,
+			TrashDays: cfg.Auto.TrashPurgeDays}).Run(schedCtx)
+	})
 
 	// SSE 같은 긴 요청은 baseCtx가 끝나면 함께 끝난다. Shutdown만으로는 끝나지 않기 때문이다.
 	baseCtx, cancelBase := context.WithCancel(context.Background())

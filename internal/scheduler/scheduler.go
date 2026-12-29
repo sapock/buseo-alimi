@@ -29,6 +29,8 @@ type Scheduler struct {
 	Hub       *events.Hub
 	DB        audit.Execer
 	TrashDays int // 0이면 30
+	// OnChange는 글 상태를 자동으로 바꾼 뒤 부른다(백업을 곧 쓰게). nil이면 부르지 않는다.
+	OnChange func()
 
 	lastHourly time.Time
 }
@@ -62,6 +64,10 @@ func (s *Scheduler) Tick(ctx context.Context) {
 		audit.Log(ctx, s.DB, audit.Entry{Action: action, TargetType: "post", TargetID: strconv.FormatInt(c.ID, 10),
 			Detail: map[string]any{"reason": c.Reason}})
 		s.Hub.Publish(events.Event{Type: "post.changed", Data: map[string]any{"id": c.ID}})
+	}
+
+	if len(changes) > 0 && s.OnChange != nil {
+		s.OnChange()
 	}
 
 	// 정리 작업은 한 시간에 한 번이면 충분하다.
