@@ -1,12 +1,13 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { ArrowLeft, CalendarClock, Check, Inbox, Trash2 } from "lucide-react";
+import { ArrowLeft, CalendarClock, Check, Clock, Inbox, Trash2 } from "lucide-react";
 
 import { api, type PostList, type PostSummary } from "../../api/client";
 import { CategoryIcon, DueBadge, StatusChip } from "../../components/PostBits";
 import { Badge, cx } from "../../components/ui";
 import { useMe } from "../../hooks/useMe";
-import { dday, formatDue } from "../../lib/due";
+import { dday, formatDue, formatShort } from "../../lib/due";
+import { formatTime } from "../../lib/format";
 import { isNew } from "../../lib/seen";
 
 /** 목록 조건(서버 GET /api/posts 쿼리와 같아요). */
@@ -116,12 +117,17 @@ export function PostRows({
                 </div>
                 <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] text-zinc-500">
                   <span>{p.author?.name ?? "시스템"}</span>
+                  <span className="text-zinc-300">·</span>
+                  <span className="inline-flex items-center gap-1" title={formatTime(p.createdAt)}>
+                    <Clock size={13} className="text-zinc-400" />
+                    등록 {formatShort(p.createdAt)}
+                  </span>
                   {p.dueAt != null && (
                     <>
                       <span className="text-zinc-300">·</span>
                       <span className="inline-flex items-center gap-1">
                         <CalendarClock size={13} className="text-zinc-400" />
-                        {formatDue(p.dueAt)}
+                        마감 {formatDue(p.dueAt)}
                       </span>
                     </>
                   )}

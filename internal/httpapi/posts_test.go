@@ -204,3 +204,48 @@ func TestResponses(t *testing.T) {
 		t.Errorf("완료된 글 응답 취소 = %d, want 400", s)
 	}
 }
+
+// 4단계: 응답 현황은 글쓴이·담당자·관리자만, 대상자는 403.
+func TestResponsesListPermission(t *testing.T) {
+	env := newTestEnv(t, true)
+	admin := newClient(t, env)
+	for _, m := range []string{`{"id":"boss","name":"부장","isAdmin":true}`, `{"id":"kim","name":"김철수"}`, `{"id":"lee","name":"이영희"}`} {
+		if s := admin.send("POST", "/api/members", m, nil); s != 201 {
+			t.Fatalf("member %s = %d", m, s)
+		}
+		admin.as = "boss"
+	}
+	as := func(id string) *client { c := newClient(t, env); c.as = id; return c }
+	kim, lee, boss := as("kim"), as("lee"), as("boss")
+	var p struct {
+		Post struct{ ID int64 } `json:"post"`
+	}
+	body := `{"category":"todo","title":"제출","bodyFormat":"html","bodySource":"","dueAt":4000000000000,
+		"targetType":"selected","targets":["lee"],"editors":[],"links":[]}`
+	if s := kim.send("POST", "/api/posts", body, &p); s != 201 {
+		t.Fatal(s)
+	}
+	path := fmt.Sprintf("/api/posts/%d/responses", p.Post.ID)
+	var rs struct {
+		Done, Pending []struct{ ID string }
+	}
+	if s := kim.get(path, &rs); s != 200 || len(rs.Pending) != 1 || rs.Pending[0].ID != "lee" {
+		t.Errorf("글쓴이 = %d %+v", s, rs)
+	}
+	if s := lee.get(path, nil); s != 403 {
+		t.Errorf("대상자 = %d, want 403", s)
+	}
+	if s := boss.get(path+".xlsx", nil); s != 200 {
+		t.Errorf("관리자 엑셀 = %d", s)
+	}
+	var d struct {
+		Cards   struct{ Pending int }
+		Managed []struct{ ID int64 }
+	}
+	if s := lee.get("/api/dashboard", &d); s != 200 || d.Cards.Pending != 1 || len(d.Managed) != 0 {
+		t.Errorf("이영희 대시보드 = %d %+v", s, d)
+	}
+	if s := kim.get("/api/dashboard/export.xlsx", nil); s != 200 {
+		t.Errorf("대시보드 엑셀 = %d", s)
+	}
+}
