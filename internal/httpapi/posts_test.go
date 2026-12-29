@@ -67,9 +67,9 @@ func TestPostsPermissions(t *testing.T) {
 	if s := park.get(path, nil); s != 404 {
 		t.Errorf("대상 아닌 사람 보기 = %d, want 404", s)
 	}
-	var list []map[string]any
+	var list struct{ Items []map[string]any }
 	park.get("/api/posts", &list)
-	if len(list) != 0 {
+	if len(list.Items) != 0 {
 		t.Errorf("대상 아닌 사람 목록 = %v", list)
 	}
 	edit := strings.Replace(body, "예산 조사", "바꾼 제목", 1)
@@ -103,7 +103,7 @@ func TestPostsPermissions(t *testing.T) {
 		t.Errorf("휴지통 글을 대상자가 보기 = %d", s)
 	}
 	kim.get("/api/posts?trash=1", &list)
-	if len(list) != 1 {
+	if len(list.Items) != 1 {
 		t.Errorf("휴지통 = %v", list)
 	}
 	if s := kim.send("POST", path+"/restore", "", &got); s != 200 || got.Post.Status != "done" {
@@ -149,5 +149,58 @@ func TestUploadAndPreview(t *testing.T) {
 	stranger := newClient(t, env)
 	if s := stranger.do("POST", "/api/uploads", strings.NewReader(""), "multipart/form-data; boundary=x", nil); s != 401 {
 		t.Errorf("모르는 사람 업로드 = %d", s)
+	}
+}
+
+// 3단계: 대상자가 '완료했어요'를 누르면 현황 숫자가 바뀌고, 모두 누르면 글이 완료된다.
+func TestResponses(t *testing.T) {
+	env := newTestEnv(t, true)
+	admin := newClient(t, env)
+	for _, m := range []string{`{"id":"boss","name":"부장","isAdmin":true}`, `{"id":"kim","name":"김철수"}`, `{"id":"lee","name":"이영희"}`} {
+		if s := admin.send("POST", "/api/members", m, nil); s != 201 {
+			t.Fatalf("member %s = %d", m, s)
+		}
+		admin.as = "boss"
+	}
+	as := func(id string) *client { c := newClient(t, env); c.as = id; return c }
+	kim, lee, boss := as("kim"), as("lee"), as("boss")
+
+	var p struct {
+		Post struct {
+			ID     int64  `json:"id"`
+			Status string `json:"status"`
+		} `json:"post"`
+		Progress   *struct{ Done, Total int } `json:"progress"`
+		MyResponse *struct {
+			Memo string `json:"memo"`
+		} `json:"myResponse"`
+	}
+	body := `{"category":"todo","title":"제출","bodyFormat":"html","bodySource":"","dueAt":4000000000000,
+		"targetType":"selected","targets":["kim","lee"],"editors":[],"links":[]}`
+	if s := boss.send("POST", "/api/posts", body, &p); s != 201 || p.Progress == nil || p.Progress.Total != 2 {
+		t.Fatalf("만들기 = %d %+v", s, p.Progress)
+	}
+	path := fmt.Sprintf("/api/posts/%d/response", p.Post.ID)
+	if s := boss.send("PUT", path, `{"memo":""}`, nil); s != 403 {
+		t.Errorf("대상 아닌 관리자 응답 = %d, want 403", s)
+	}
+	if s := kim.send("PUT", path, `{"memo":"제출했어요"}`, &p); s != 200 || p.Progress.Done != 1 || p.MyResponse == nil || p.MyResponse.Memo != "제출했어요" {
+		t.Errorf("김철수 응답 = %d %+v %+v", s, p.Progress, p.MyResponse)
+	}
+	var list struct {
+		Items []struct {
+			DoneCount   int `json:"doneCount"`
+			TargetCount int `json:"targetCount"`
+		}
+	}
+	lee.get("/api/posts?view=mine&pending=1", &list)
+	if len(list.Items) != 1 || list.Items[0].DoneCount != 1 || list.Items[0].TargetCount != 2 {
+		t.Errorf("이영희 미완료 목록 = %+v", list.Items)
+	}
+	if s := lee.send("PUT", path, `{"memo":""}`, &p); s != 200 || p.Post.Status != "done" {
+		t.Errorf("모두 완료 = %d %s", s, p.Post.Status)
+	}
+	if s := lee.send("DELETE", path, "", nil); s != 400 {
+		t.Errorf("완료된 글 응답 취소 = %d, want 400", s)
 	}
 }

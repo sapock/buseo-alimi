@@ -108,7 +108,7 @@ func TestPermissionsAndList(t *testing.T) {
 			t.Fatal(err)
 		}
 		var s []string
-		for _, x := range l {
+		for _, x := range l.Items {
 			s = append(s, x.Title)
 		}
 		return strings.Join(s, ",")

@@ -102,6 +102,11 @@ type Summary struct {
 	UpdatedAt  int64   `json:"updatedAt"`
 	TrashedAt  *int64  `json:"trashedAt"`
 	Mine       bool    `json:"mine"` // 내가 대상자(또는 전체 대상)인지
+	Source     string  `json:"source"`
+	// Todo만: 대상자 수, 완료한 대상자 수, 내가 완료한 시각(안 했으면 null).
+	TargetCount   int    `json:"targetCount"`
+	DoneCount     int    `json:"doneCount"`
+	MyRespondedAt *int64 `json:"myRespondedAt"`
 }
 
 // Viewer는 요청한 사람이다.
@@ -133,8 +138,9 @@ type Body struct {
 
 // Store는 글 저장소다.
 type Store struct {
-	DB  *sql.DB
-	Now func() time.Time
+	DB    *sql.DB
+	Now   func() time.Time
+	Rules Rules // 자동 상태 전이 기준(0이면 기본값)
 }
 
 func (s *Store) now() int64 {
@@ -480,16 +486,19 @@ func (s *Store) SetStatus(ctx context.Context, id int64, status string) error {
 		if cur == StatusDone {
 			return nil
 		}
-		if tt == TargetAll && !fixed {
-			if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO post_targets (post_id, member_id) SELECT ?, id FROM members WHERE active = 1`, id); err != nil {
-				return err
-			}
-			fixed = true
-		}
-		_, err = tx.ExecContext(ctx, `UPDATE posts SET status = 'done', targets_fixed = ?, done_at = ?, archived_at = NULL, updated_at = ? WHERE id = ?`, fixed, now, now, id)
+		err = complete(ctx, tx, id, tt, fixed, now)
 	case StatusOpen:
 		if cur == StatusOpen {
 			return nil
+		}
+		var cat string
+		var due sql.NullInt64
+		var created int64
+		if err := tx.QueryRowContext(ctx, `SELECT category, due_at, created_at FROM posts WHERE id = ?`, id).Scan(&cat, &due, &created); err != nil {
+			return err
+		}
+		if msg := s.Rules.reopenBlocked(cat, due, created, now); msg != "" {
+			return invalid("%s", msg)
 		}
 		if tt == TargetAll && fixed {
 			if _, err := tx.ExecContext(ctx, `DELETE FROM post_targets WHERE post_id = ?`, id); err != nil {
@@ -504,6 +513,18 @@ func (s *Store) SetStatus(ctx context.Context, id int64, status string) error {
 		return err
 	}
 	return tx.Commit()
+}
+
+// complete는 글을 완료(done)로 바꾼다. '부서 전체' 글이면 지금의 활성 부서원을 대상으로 고정한다.
+func complete(ctx context.Context, tx execer, id int64, targetType string, fixed bool, now int64) error {
+	if targetType == TargetAll && !fixed {
+		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO post_targets (post_id, member_id) SELECT ?, id FROM members WHERE active = 1`, id); err != nil {
+			return err
+		}
+		fixed = true
+	}
+	_, err := tx.ExecContext(ctx, `UPDATE posts SET status = 'done', targets_fixed = ?, done_at = ?, archived_at = NULL, updated_at = ? WHERE id = ?`, fixed, now, now, id)
+	return err
 }
 
 // Trash는 글을 휴지통으로 옮긴다.
@@ -548,51 +569,4 @@ func mustAffect(res sql.Result, err error) error {
 		return ErrNotFound
 	}
 	return nil
-}
-
-// ListOptions는 목록 조건이다(3단계에서 늘린다).
-type ListOptions struct {
-	Trash bool // 휴지통(고칠 수 있는 글만)
-}
-
-// List는 v가 볼 수 있는 글 목록이다. 진행 중인 글이 먼저, 마감이 가까운 순서.
-func (s *Store) List(ctx context.Context, v Viewer, opt ListOptions) ([]Summary, error) {
-	me := v.MemberID
-	editable := `(? OR p.author_id = ? COLLATE NOCASE OR EXISTS (SELECT 1 FROM post_editors e WHERE e.post_id = p.id AND e.member_id = ? COLLATE NOCASE))`
-	target := `(? <> '' AND (p.target_type = 'all' OR EXISTS (SELECT 1 FROM post_targets t WHERE t.post_id = p.id AND t.member_id = ? COLLATE NOCASE)))`
-	var where string
-	args := []any{me, me} // Mine 계산용 target
-	if opt.Trash {
-		where = `p.status = 'trashed' AND ` + editable
-		args = append(args, v.Admin, me, me)
-	} else {
-		where = `p.status IN ('open', 'done') AND (` + editable + ` OR ` + target + `)`
-		args = append(args, v.Admin, me, me, me, me)
-	}
-	order := `CASE p.status WHEN 'open' THEN 0 ELSE 1 END, p.due_at IS NULL, p.due_at, p.created_at DESC`
-	if opt.Trash {
-		order = `p.trashed_at DESC`
-	}
-	rows, err := s.DB.QueryContext(ctx, `SELECT p.id, p.category, p.title, p.author_id, m.name, m.active, p.due_at, p.target_type, p.status,
-		p.created_at, p.updated_at, p.trashed_at, `+target+`
-		FROM posts p LEFT JOIN members m ON m.id = p.author_id WHERE `+where+` ORDER BY `+order+` LIMIT 500`, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := []Summary{}
-	for rows.Next() {
-		var x Summary
-		var aid, aname sql.NullString
-		var aactive sql.NullBool
-		if err := rows.Scan(&x.ID, &x.Category, &x.Title, &aid, &aname, &aactive, &x.DueAt, &x.TargetType, &x.Status,
-			&x.CreatedAt, &x.UpdatedAt, &x.TrashedAt, &x.Mine); err != nil {
-			return nil, err
-		}
-		if aid.Valid {
-			x.Author = &Person{ID: aid.String, Name: aname.String, Active: aactive.Bool}
-		}
-		out = append(out, x)
-	}
-	return out, rows.Err()
 }

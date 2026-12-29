@@ -81,6 +81,8 @@ SQLite 드라이버가 CGO 없는 `modernc.org/sqlite`라서 Linux·macOS에서�
 
 **업데이트**: `alimi.exe stop` → 파일 교체 → `alimi.exe start`. DB 구조가 바뀌는 버전이면 시작할 때 `backups\alimi-before-v*.db` 사본을 먼저 만들어요.
 
+**시험 순서**: 새 버전을 올린 뒤 무엇을 어떻게 확인하는지는 [`docs/공유PC-시험.md`](docs/공유PC-시험.md)에 있어요.
+
 **공유PC 운영 시 주의**
 - 전원 옵션에서 **절전 안 함**으로 두세요. 서비스도 실행 중에는 유휴 절전을 막지만, 전원 설정이 가장 확실해요.
 - 서비스 계정(LocalSystem)은 **네트워크 드라이브에 쓸 수 없어요.** 백업 폴더는 로컬에 두는 것을 권장해요.

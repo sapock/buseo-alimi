@@ -22,6 +22,7 @@ import (
 	"github.com/sapock/buseo-alimi/internal/members"
 	"github.com/sapock/buseo-alimi/internal/netinfo"
 	"github.com/sapock/buseo-alimi/internal/posts"
+	"github.com/sapock/buseo-alimi/internal/scheduler"
 	"github.com/sapock/buseo-alimi/internal/uploads"
 	"github.com/sapock/buseo-alimi/internal/webui"
 	"github.com/sapock/buseo-alimi/internal/winsvc"
@@ -100,12 +101,22 @@ func Run(ctx context.Context, cfg config.Config, opt Options) error {
 	if !webui.Available() {
 		slog.Warn("웹 화면이 실행 파일에 들어 있지 않아요(개발 빌드). scripts/build.sh로 함께 빌드하세요")
 	}
+	postStore := &posts.Store{DB: conn, Rules: posts.Rules{
+		TodoDoneAfterDueDays:     cfg.Auto.TodoDoneAfterDueDays,
+		NoticeDoneWithoutDueDays: cfg.Auto.NoticeDoneWithoutDueDays,
+		ArchiveAfterDoneDays:     cfg.Auto.ArchiveAfterDoneDays,
+	}}
+	uploadStore := &uploads.Store{Dir: filepath.Join(cfg.DataDir, "uploads"), DB: conn}
 	handler := httpapi.New(httpapi.Deps{
 		DB: conn, Hub: hub, Web: webui.FS(), Version: buildinfo.Version, Started: started, Dev: opt.Dev,
 		Auth: authSvc, Members: store,
-		Posts:   &posts.Store{DB: conn},
-		Uploads: &uploads.Store{Dir: filepath.Join(cfg.DataDir, "uploads"), DB: conn},
+		Posts:   postStore,
+		Uploads: uploadStore,
 	})
+
+	schedCtx, stopSched := context.WithCancel(ctx)
+	defer stopSched()
+	go (&scheduler.Scheduler{Posts: postStore, Uploads: uploadStore, Hub: hub, DB: conn, TrashDays: cfg.Auto.TrashPurgeDays}).Run(schedCtx)
 
 	// SSE 같은 긴 요청은 baseCtx가 끝나면 함께 끝난다. Shutdown만으로는 끝나지 않기 때문이다.
 	baseCtx, cancelBase := context.WithCancel(context.Background())

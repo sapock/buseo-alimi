@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   CalendarClock,
+  Check,
   CheckCircle2,
   ExternalLink,
   MoreHorizontal,
@@ -15,11 +16,20 @@ import {
   X,
 } from "lucide-react";
 
-import { api, ApiError, send, type FailedImage, type Person, type PostView } from "../../api/client";
+import {
+  api,
+  ApiError,
+  send,
+  type FailedImage,
+  type MyResponse,
+  type Person,
+  type PostView,
+} from "../../api/client";
 import { CategoryChip, DueBadge, StatusChip } from "../../components/PostBits";
 import { Avatar, Button, buttonClass, inputBase, Notice } from "../../components/ui";
 import { formatDue, fromInputs, toInputs } from "../../lib/due";
 import { formatTime } from "../../lib/format";
+import { markOpened } from "../../lib/seen";
 
 type Act = { method: "POST" | "PATCH" | "DELETE"; path: string; body?: unknown };
 
@@ -32,6 +42,9 @@ export function PostDetailPage() {
     () => (location.state as { failedImages?: FailedImage[] } | null)?.failedImages ?? [],
   );
   const q = useQuery({ queryKey: ["post", Number(id)], queryFn: () => api<PostView>(`/api/posts/${id}`) });
+  useEffect(() => {
+    if (q.data) markOpened(q.data.post.id);
+  }, [q.data]);
 
   const act = useMutation({
     mutationFn: (a: Act) => send<PostView | undefined>(a.method, `/api/posts/${id}${a.path}`, a.body),
@@ -53,7 +66,7 @@ export function PostDetailPage() {
       </div>
     );
   }
-  const { post: p, canEdit } = q.data;
+  const { post: p, canEdit, isTarget, progress, myResponse } = q.data;
   const trashed = p.status === "trashed";
 
   return (
@@ -106,6 +119,10 @@ export function PostDetailPage() {
         </Notice>
       )}
 
+      {p.category === "todo" && isTarget && p.status !== "trashed" && (
+        <ResponseBox postId={p.id} open={p.status === "open"} mine={myResponse} />
+      )}
+
       <div className="surface overflow-hidden">
         <header className="space-y-4 p-5 sm:p-7">
           <div className="flex flex-wrap items-center gap-1.5">
@@ -144,6 +161,11 @@ export function PostDetailPage() {
               <Targets people={p.targets} all={p.targetType === "all"} />
             )}
           </Meta>
+          {progress && (
+            <Meta icon={<CheckCircle2 size={16} />} label="완료 현황">
+              <ProgressBar done={progress.done} total={progress.total} />
+            </Meta>
+          )}
           {p.editors.length > 0 && (
             <Meta icon={<Pencil size={16} />} label="공동 담당">
               {p.editors.map((e) => e.name).join(", ")}
@@ -180,12 +202,118 @@ export function PostDetailPage() {
         <Notice tone="red">{act.error instanceof ApiError ? act.error.message : String(act.error)}</Notice>
       )}
 
-      {p.category === "todo" && (
+      {p.category === "todo" && canEdit && (
         <p className="text-center text-[13px] text-zinc-400">
-          '완료했어요' 응답과 응답 현황은 다음 단계(3단계)에서 이 아래에 생겨요.
+          누가 완료했고 누가 아직인지(이름 목록)는 다음 단계(4단계)에서 이 아래에 생겨요.
         </p>
       )}
     </article>
+  );
+}
+
+function ProgressBar({ done, total }: { done: number; total: number }) {
+  const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+  return (
+    <span className="flex items-center gap-3">
+      <span className="h-2 max-w-48 flex-1 overflow-hidden rounded-full bg-zinc-100">
+        <span
+          className={`block h-full rounded-full transition-all ${pct === 100 ? "bg-emerald-500" : "bg-brand-500"}`}
+          style={{ width: `${pct}%` }}
+        />
+      </span>
+      <span className="tabular-nums">
+        <b className="font-semibold">{done}</b> / {total}명 완료
+      </span>
+    </span>
+  );
+}
+
+/** 대상자의 '완료했어요' 상자. */
+function ResponseBox({ postId, open, mine }: { postId: number; open: boolean; mine: MyResponse | null }) {
+  const qc = useQueryClient();
+  const [editing, setEditing] = useState(false);
+  const [memo, setMemo] = useState(mine?.memo ?? "");
+  const m = useMutation({
+    mutationFn: (a: { del: boolean }) =>
+      a.del
+        ? send<PostView>("DELETE", `/api/posts/${postId}/response`)
+        : send<PostView>("PUT", `/api/posts/${postId}/response`, { memo }),
+    onSuccess: (r) => {
+      qc.setQueryData(["post", postId], r);
+      qc.invalidateQueries({ queryKey: ["posts"] });
+      setEditing(false);
+      setMemo(r.myResponse?.memo ?? "");
+    },
+  });
+  const err = m.error ? (m.error instanceof ApiError ? m.error.message : String(m.error)) : null;
+
+  if (mine && !editing) {
+    return (
+      <div className="surface flex flex-wrap items-center gap-3 p-4 ring-emerald-600/20 sm:p-5">
+        <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-white">
+          <Check size={20} strokeWidth={3} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="font-semibold text-emerald-800">완료했어요</p>
+          <p className="text-[13px] text-zinc-500">
+            {formatTime(mine.respondedAt)}
+            {mine.memo && <> · “{mine.memo}”</>}
+          </p>
+        </div>
+        {open && (
+          <div className="flex w-full justify-end gap-1.5 sm:w-auto">
+            <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>
+              메모 고치기
+            </Button>
+            <Button
+              size="sm"
+              disabled={m.isPending}
+              onClick={() => window.confirm("완료를 취소할까요?") && m.mutate({ del: true })}
+            >
+              완료 취소
+            </Button>
+          </div>
+        )}
+        {err && <p className="w-full text-[13px] text-red-600">{err}</p>}
+      </div>
+    );
+  }
+  if (!open && !mine) {
+    return (
+      <Notice tone="gray" icon={<CheckCircle2 size={17} />}>
+        끝난 Todo예요. 완료 응답을 남기지 않았어요.
+      </Notice>
+    );
+  }
+  return (
+    <div className="surface space-y-3 p-4 ring-brand-600/20 sm:p-5">
+      <div>
+        <p className="font-semibold">이 일을 마쳤나요?</p>
+        <p className="text-[13px] text-zinc-500">
+          완료를 누르면 글쓴이가 현황에서 바로 볼 수 있어요. 메모는 남기지 않아도 돼요.
+        </p>
+      </div>
+      <textarea
+        value={memo}
+        onChange={(e) => setMemo(e.target.value)}
+        maxLength={500}
+        rows={2}
+        placeholder="메모 (예: 공유 폴더에 올렸어요)"
+        aria-label="완료 메모"
+        className={inputBase + " h-auto w-full resize-none py-2"}
+      />
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {err && <p className="mr-auto text-[13px] text-red-600">{err}</p>}
+        {editing && (
+          <Button variant="ghost" onClick={() => (setEditing(false), setMemo(mine?.memo ?? ""))}>
+            취소
+          </Button>
+        )}
+        <Button variant="primary" size="lg" disabled={m.isPending} onClick={() => m.mutate({ del: false })}>
+          <Check size={18} strokeWidth={2.6} /> {editing ? "메모 저장" : "완료했어요"}
+        </Button>
+      </div>
+    </div>
   );
 }
 

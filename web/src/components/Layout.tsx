@@ -25,6 +25,11 @@ function useLiveInvalidation() {
       qc.invalidateQueries({ queryKey: ["posts"] });
       if (id != null) qc.invalidateQueries({ queryKey: ["post", id] });
     }
+    if (ev.type === "response.changed") {
+      const id = (ev.data as { postId?: number } | undefined)?.postId;
+      qc.invalidateQueries({ queryKey: ["posts"] });
+      if (id != null) qc.invalidateQueries({ queryKey: ["post", id] });
+    }
     if (ev.type === "members.changed") {
       qc.invalidateQueries({ queryKey: ["members"] });
       qc.invalidateQueries({ queryKey: ["me"] });

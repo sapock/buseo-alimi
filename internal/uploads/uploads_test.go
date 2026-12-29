@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/sapock/buseo-alimi/internal/db"
 )
@@ -99,5 +100,22 @@ func TestFetch(t *testing.T) {
 	}
 	if _, err := s.Fetch(context.Background(), "file:///etc/passwd", ""); err == nil {
 		t.Error("file: 은 안 된다")
+	}
+}
+
+func TestCleanOrphans(t *testing.T) {
+	s, ctx := newStore(t), context.Background()
+	u, err := s.SaveBytes(ctx, pngBytes(10, 10), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, err := s.CleanOrphans(ctx, time.Hour); err != nil || n != 0 {
+		t.Fatalf("새 이미지는 남긴다: %d %v", n, err)
+	}
+	if n, err := s.CleanOrphans(ctx, -time.Second); err != nil || n != 1 {
+		t.Fatalf("정리 = %d %v", n, err)
+	}
+	if _, err := os.Stat(filepath.Join(s.Dir, u.Name)); !os.IsNotExist(err) {
+		t.Errorf("파일이 남았어요: %v", err)
 	}
 }

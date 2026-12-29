@@ -264,3 +264,46 @@ func shrink(b []byte, ext string) ([]byte, string, string, int, int, error) {
 	err = png.Encode(&out, dst)
 	return out.Bytes(), "image/png", "png", w, h, err
 }
+
+// CleanOrphans는 olderThan보다 오래됐는데 어떤 글에도 쓰이지 않는 이미지를 지운다(스케줄러가 부른다).
+// 쓰는 중인 글(브라우저 임시 저장)에 붙은 이미지가 지워지지 않도록 넉넉히 기다린다.
+func (s *Store) CleanOrphans(ctx context.Context, olderThan time.Duration) (int, error) {
+	cut := time.Now().Add(-olderThan).UnixMilli()
+	rows, err := s.DB.QueryContext(ctx, `SELECT name FROM uploads u WHERE created_at < ?
+		AND NOT EXISTS (SELECT 1 FROM post_uploads pu WHERE pu.upload_name = u.name)`, cut)
+	if err != nil {
+		return 0, err
+	}
+	var names []string
+	for rows.Next() {
+		var n string
+		if err := rows.Scan(&n); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		names = append(names, n)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, name := range names {
+		if !ValidName(name) {
+			continue
+		}
+		res, err := s.DB.ExecContext(ctx, `DELETE FROM uploads WHERE name = ?
+			AND NOT EXISTS (SELECT 1 FROM post_uploads pu WHERE pu.upload_name = ?)`, name, name)
+		if err != nil {
+			return n, err
+		}
+		if k, _ := res.RowsAffected(); k == 0 {
+			continue // 그 사이 글에 쓰였다
+		}
+		if err := os.Remove(filepath.Join(s.Dir, name)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return n, err
+		}
+		n++
+	}
+	return n, nil
+}

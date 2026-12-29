@@ -76,6 +76,8 @@ func New(d Deps) http.Handler {
 				m.Patch("/posts/{id}/due", h.setDue)
 				m.Post("/posts/{id}/status", h.setStatus)
 				m.Post("/posts/{id}/restore", h.restorePost)
+				m.Put("/posts/{id}/response", h.respond)
+				m.Delete("/posts/{id}/response", h.unrespond)
 				m.Post("/uploads", h.upload)
 				m.Post("/content/preview", h.preview)
 			})
