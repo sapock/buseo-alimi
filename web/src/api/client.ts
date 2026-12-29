@@ -187,12 +187,34 @@ export interface PostSummary {
   updatedAt: number;
   trashedAt: number | null;
   mine: boolean;
+  source: "manual" | "merge_master";
+  /** Todo만: 대상자 수, 완료한 대상자 수, 내가 완료한 시각 */
+  targetCount: number;
+  doneCount: number;
+  myRespondedAt: number | null;
+}
+
+export interface PostList {
+  items: PostSummary[];
+  total: number;
+}
+
+export interface Progress {
+  done: number;
+  total: number;
+}
+
+export interface MyResponse {
+  memo: string;
+  respondedAt: number;
 }
 
 export interface PostView {
   post: Post;
   canEdit: boolean;
   isTarget: boolean;
+  progress: Progress | null;
+  myResponse: MyResponse | null;
 }
 
 export interface FailedImage {
