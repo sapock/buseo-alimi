@@ -63,6 +63,7 @@ type File struct {
 	Body         FileBody       `json:"body"`
 	Links        []posts.Link   `json:"links"`
 	Images       []FileImage    `json:"images"`
+	Poll         *FilePoll      `json:"poll,omitempty"` // 투표 Todo만
 	Responses    []FileResponse `json:"responses"`
 	NotResponded []PersonRef    `json:"notResponded"`
 	History      []FileHistory  `json:"history"`
@@ -89,6 +90,26 @@ type FileResponse struct {
 	At   string `json:"at"`
 	Memo string `json:"memo"`
 	By   string `json:"by,omitempty"`
+	// 투표(익명이 아닐 때)만: 고른 선택지 이름과 '기타' 답.
+	Choices []string `json:"choices,omitempty"`
+	Other   string   `json:"other,omitempty"`
+}
+
+// FilePoll은 투표 설정과 결과다. 익명 투표는 누가 무엇을 골랐는지 남기지 않고 숫자만 남긴다.
+type FilePoll struct {
+	Multi     bool             `json:"multi"`
+	Anonymous bool             `json:"anonymous"`
+	Other     bool             `json:"other"`
+	Options   []string         `json:"options"`
+	Voters    int              `json:"voters"`
+	Results   []FilePollResult `json:"results"`
+	Others    []string         `json:"others"` // '기타' 답(익명이면 이름 없이)
+}
+
+// FilePollResult는 선택지 하나의 표 수다.
+type FilePollResult struct {
+	Label string `json:"label"`
+	Count int    `json:"count"`
 }
 
 // FileHistory는 변경 기록 한 줄이다.
@@ -187,7 +208,24 @@ func (w *Writer) Build(ctx context.Context, id int64) (File, map[string]string, 
 			return File{}, nil, err
 		}
 		for _, r := range rs.Done {
-			f.Responses = append(f.Responses, FileResponse{ID: r.ID, Name: r.Name, Done: true, At: ts(*r.RespondedAt), Memo: r.Memo, By: r.By})
+			f.Responses = append(f.Responses, FileResponse{ID: r.ID, Name: r.Name, Done: true, At: ts(*r.RespondedAt), Memo: r.Memo, By: r.By,
+				Choices: r.Choices, Other: r.Other})
+		}
+		if p.Poll != nil {
+			res, err := w.Posts.PollResult(ctx, p, "")
+			if err != nil {
+				return File{}, nil, err
+			}
+			fp := &FilePoll{Multi: p.Poll.Multi, Anonymous: p.Poll.Anonymous, Other: p.Poll.Other, Options: []string{},
+				Voters: res.Voters, Results: []FilePollResult{}, Others: []string{}}
+			for _, o := range res.Options {
+				fp.Options = append(fp.Options, o.Label)
+				fp.Results = append(fp.Results, FilePollResult{Label: o.Label, Count: o.Count})
+			}
+			for _, a := range res.Others {
+				fp.Others = append(fp.Others, a.Text)
+			}
+			f.Poll = fp
 		}
 		for _, r := range rs.Pending {
 			f.NotResponded = append(f.NotResponded, PersonRef{ID: r.ID, Name: r.Name})

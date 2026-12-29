@@ -31,7 +31,8 @@ import {
   type Responses,
 } from "../../api/client";
 import { CategoryChip, DueBadge, StatusChip } from "../../components/PostBits";
-import { Avatar, Button, buttonClass, cx, inputBase, Notice, Segmented } from "../../components/ui";
+import { PollBox } from "./PollBox";
+import { Avatar, Badge, Button, buttonClass, cx, inputBase, Notice, Segmented } from "../../components/ui";
 import { copyText } from "../../lib/clipboard";
 import { formatDue, fromInputs, toInputs } from "../../lib/due";
 import { formatTime } from "../../lib/format";
@@ -77,7 +78,7 @@ export function PostDetailPage() {
       </div>
     );
   }
-  const { post: p, canEdit, isTarget, progress, myResponse, backup } = q.data;
+  const { post: p, canEdit, isTarget, progress, myResponse, backup, pollResult } = q.data;
   const archived = p.status === "archived";
   const trashed = p.status === "trashed";
 
@@ -154,7 +155,7 @@ export function PostDetailPage() {
         <div className="surface min-w-0 overflow-hidden">
           <header className="space-y-4 border-b border-zinc-100 p-5 sm:p-8">
             <div className="flex flex-wrap items-center gap-1.5">
-              <CategoryChip category={p.category} />
+              <CategoryChip category={p.category} poll={!!p.poll} />
               <StatusChip status={p.status} />
               <DueBadge dueAt={p.dueAt} status={p.status} />
             </div>
@@ -197,8 +198,20 @@ export function PostDetailPage() {
         </div>
 
         <aside className="order-first space-y-4 lg:sticky lg:top-24 lg:order-none">
-          {p.category === "todo" && isTarget && !trashed && (
-            <ResponseBox postId={p.id} open={p.status === "open"} mine={myResponse} />
+          {p.poll && pollResult && !trashed ? (
+            <PollBox
+              key={`${p.id}-${myResponse?.respondedAt ?? 0}`}
+              postId={p.id}
+              poll={p.poll}
+              result={pollResult}
+              canVote={isTarget && p.status === "open"}
+              open={p.status === "open"}
+              votedAt={myResponse?.respondedAt ?? null}
+            />
+          ) : (
+            p.category === "todo" &&
+            isTarget &&
+            !trashed && <ResponseBox postId={p.id} open={p.status === "open"} mine={myResponse} />
           )}
           <dl className="surface divide-y divide-zinc-100 overflow-hidden">
             <Meta icon={<CalendarClock size={16} />} label="마감">
@@ -217,8 +230,8 @@ export function PostDetailPage() {
               )}
             </Meta>
             {progress && (
-              <Meta icon={<CheckCircle2 size={16} />} label="완료 현황">
-                <ProgressBar done={progress.done} total={progress.total} />
+              <Meta icon={<CheckCircle2 size={16} />} label={p.poll ? "투표 현황" : "완료 현황"}>
+                <ProgressBar done={progress.done} total={progress.total} word={p.poll ? "투표" : "완료"} />
               </Meta>
             )}
             {backup && (
@@ -246,7 +259,7 @@ export function PostDetailPage() {
   );
 }
 
-function ProgressBar({ done, total }: { done: number; total: number }) {
+function ProgressBar({ done, total, word = "완료" }: { done: number; total: number; word?: string }) {
   const pct = total > 0 ? Math.round((done / total) * 100) : 0;
   return (
     <span className="flex items-center gap-3">
@@ -257,7 +270,7 @@ function ProgressBar({ done, total }: { done: number; total: number }) {
         />
       </span>
       <span className="tabular-nums">
-        <b className="font-semibold">{done}</b> / {total}명 완료
+        <b className="font-semibold">{done}</b> / {total}명 {word}
       </span>
     </span>
   );
@@ -362,7 +375,8 @@ function ResponsesPanel({ postId }: { postId: number }) {
   const [copied, setCopied] = useState<"" | "ok" | "fail">("");
   if (q.isPending) return <div className="surface p-5 text-sm text-zinc-500">응답 현황 불러오는 중…</div>;
   if (q.error) return <Notice tone="red">{q.error.message}</Notice>;
-  const { done, pending } = q.data;
+  const { done, pending, poll } = q.data;
+  const doneWord = poll ? "투표" : "완료";
   const list = tab === "pending" ? pending : done;
   const copy = async () => {
     const ok = await copyText(pending.map((x) => x.name).join(", "));
@@ -396,7 +410,7 @@ function ResponsesPanel({ postId }: { postId: number }) {
             [
               "done",
               <>
-                완료 <b className="tabular-nums">{done.length}</b>
+                {doneWord} <b className="tabular-nums">{done.length}</b>
               </>,
             ],
           ]}
@@ -418,7 +432,7 @@ function ResponsesPanel({ postId }: { postId: number }) {
       <ul className="max-h-[420px] divide-y divide-zinc-50 overflow-y-auto px-2 py-2">
         {list.length === 0 && (
           <li className="px-2 py-6 text-center text-[13px] text-zinc-400">
-            {tab === "pending" ? "모두 완료했어요 🎉" : "아직 완료한 사람이 없어요"}
+            {tab === "pending" ? `모두 ${doneWord}했어요 🎉` : `아직 ${doneWord}한 사람이 없어요`}
           </li>
         )}
         {list.map((x) => (
@@ -437,6 +451,16 @@ function ResponsesPanel({ postId }: { postId: number }) {
                 <p className="text-[13px] text-zinc-500">
                   {formatTime(x.respondedAt)}
                   {x.memo && <span className="text-zinc-700"> · “{x.memo}”</span>}
+                </p>
+              )}
+              {x.respondedAt && poll && (x.choices?.length || x.other) && (
+                <p className="mt-0.5 flex flex-wrap gap-1">
+                  {x.choices?.map((c) => (
+                    <Badge key={c} tone="brand">
+                      {c}
+                    </Badge>
+                  ))}
+                  {x.other && <Badge tone="gray">기타: {x.other}</Badge>}
                 </p>
               )}
             </div>

@@ -18,20 +18,26 @@ type Respondent struct {
 	Memo        string `json:"memo"`
 	RespondedAt *int64 `json:"respondedAt"` // 아직이면 null
 	By          string `json:"by,omitempty"`
+	// 투표 Todo(익명이 아닐 때)만: 고른 선택지와 '기타' 답.
+	Choices []string `json:"choices,omitempty"`
+	Other   string   `json:"other,omitempty"`
 }
 
 // Responses는 Todo 하나의 완료자·미응답자다(글쓴이·담당자·관리자만 본다).
 type Responses struct {
-	Done    []Respondent `json:"done"`    // 완료 시각 순
-	Pending []Respondent `json:"pending"` // 이름 순
+	Done      []Respondent `json:"done"`    // 완료 시각 순
+	Pending   []Respondent `json:"pending"` // 이름 순
+	Poll      bool         `json:"poll"`
+	Anonymous bool         `json:"anonymous"` // 익명 투표면 Choices·Other를 비운다
 }
 
 // Responses는 글 id의 대상자를 완료자와 미응답자로 나눈다.
 // 대상 범위는 완료 현황 숫자(Progress)와 같다.
 func (s *Store) Responses(ctx context.Context, id int64) (Responses, error) {
 	var tt string
-	var fixed bool
-	if err := s.DB.QueryRowContext(ctx, `SELECT target_type, targets_fixed FROM posts WHERE id = ?`, id).Scan(&tt, &fixed); err != nil {
+	var fixed, poll, anon bool
+	if err := s.DB.QueryRowContext(ctx, `SELECT target_type, targets_fixed, poll, poll_anonymous FROM posts WHERE id = ?`, id).
+		Scan(&tt, &fixed, &poll, &anon); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return Responses{}, ErrNotFound
 		}
@@ -43,18 +49,31 @@ func (s *Store) Responses(ctx context.Context, id int64) (Responses, error) {
 		cond = `EXISTS (SELECT 1 FROM post_targets t WHERE t.post_id = ? AND t.member_id = m.id) AND (? OR m.active = 1)`
 		args = append(args, id, fixed)
 	}
-	rows, err := s.DB.QueryContext(ctx, `SELECT m.id, m.name, m.active, COALESCE(m.group_name, ''), COALESCE(r.memo, ''), r.responded_at, COALESCE(r.by, '')
+	var choices map[string][]string
+	if poll && !anon {
+		var err error
+		if choices, err = s.memberChoices(ctx, id); err != nil {
+			return Responses{}, err
+		}
+	}
+	rows, err := s.DB.QueryContext(ctx, `SELECT m.id, m.name, m.active, COALESCE(m.group_name, ''), COALESCE(r.memo, ''), r.responded_at, COALESCE(r.by, ''),
+		COALESCE(r.other, '')
 		FROM members m LEFT JOIN responses r ON r.post_id = ? AND r.member_id = m.id
 		WHERE `+cond+` ORDER BY r.responded_at IS NULL, r.responded_at, m.name`, args...)
 	if err != nil {
 		return Responses{}, err
 	}
 	defer rows.Close()
-	out := Responses{Done: []Respondent{}, Pending: []Respondent{}}
+	out := Responses{Done: []Respondent{}, Pending: []Respondent{}, Poll: poll, Anonymous: poll && anon}
 	for rows.Next() {
 		var x Respondent
-		if err := rows.Scan(&x.ID, &x.Name, &x.Active, &x.Group, &x.Memo, &x.RespondedAt, &x.By); err != nil {
+		if err := rows.Scan(&x.ID, &x.Name, &x.Active, &x.Group, &x.Memo, &x.RespondedAt, &x.By, &x.Other); err != nil {
 			return Responses{}, err
+		}
+		if out.Anonymous {
+			x.Other = ""
+		} else {
+			x.Choices = choices[x.ID]
 		}
 		if x.RespondedAt != nil {
 			out.Done = append(out.Done, x)
@@ -202,10 +221,12 @@ func (s *Store) ResponsesXLSX(ctx context.Context, todos []Summary) ([]byte, err
 		[]float64{7, 40, 10, 17, 8, 7, 7, 8, 9, 60}); err != nil {
 		return nil, err
 	}
-	if err := sheet("응답", []string{"번호", "제목", "이름", "ID", "그룹", "상태", "완료 시각", "메모"},
-		[]float64{7, 40, 10, 14, 10, 8, 17, 50}); err != nil {
+	if err := sheet("응답", []string{"번호", "제목", "이름", "ID", "그룹", "상태", "완료 시각", "메모", "투표"},
+		[]float64{7, 40, 10, 14, 10, 8, 17, 40, 40}); err != nil {
 		return nil, err
 	}
+	pollSheet := false
+	r3 := 2
 	status := map[string]string{StatusOpen: "진행 중", StatusDone: "완료", StatusArchived: "보관"}
 	r2 := 2
 	for i, t := range todos {
@@ -238,12 +259,76 @@ func (s *Store) ResponsesXLSX(ctx context.Context, todos []Summary) ([]byte, err
 				st := "미응답"
 				if p.RespondedAt != nil {
 					st = "완료"
+					if rs.Poll {
+						st = "투표함"
+					}
+				}
+				vote := ""
+				if rs.Poll && p.RespondedAt != nil {
+					if rs.Anonymous {
+						vote = "(익명)"
+					} else {
+						parts := append([]string{}, p.Choices...)
+						if p.Other != "" {
+							parts = append(parts, "기타: "+p.Other)
+						}
+						vote = joinNames(parts)
+					}
 				}
 				cell, _ := excelize.CoordinatesToCellName(1, r2)
-				if err := f.SetSheetRow("응답", cell, &[]any{t.ID, t.Title, p.Name, p.ID, p.Group, st, fmtTime(p.RespondedAt), p.Memo}); err != nil {
+				if err := f.SetSheetRow("응답", cell, &[]any{t.ID, t.Title, p.Name, p.ID, p.Group, st, fmtTime(p.RespondedAt), p.Memo, vote}); err != nil {
 					return nil, err
 				}
 				r2++
+			}
+		}
+		if rs.Poll {
+			post, err := s.Get(ctx, t.ID)
+			if err != nil {
+				return nil, err
+			}
+			res, err := s.PollResult(ctx, post, "")
+			if err != nil {
+				return nil, err
+			}
+			if !pollSheet {
+				if err := sheet("투표 결과", []string{"번호", "제목", "선택지", "표", "투표한 사람 중 비율", "고른 사람"},
+					[]float64{7, 40, 30, 7, 12, 60}); err != nil {
+					return nil, err
+				}
+				pollSheet = true
+			}
+			row := func(label string, n int, who string) error {
+				ratio := 0.0
+				if res.Voters > 0 {
+					ratio = float64(n) / float64(res.Voters)
+				}
+				cell, _ := excelize.CoordinatesToCellName(1, r3)
+				if err := f.SetSheetRow("투표 결과", cell, &[]any{t.ID, t.Title, label, n, ratio, who}); err != nil {
+					return err
+				}
+				pc, _ := excelize.CoordinatesToCellName(5, r3)
+				f.SetCellStyle("투표 결과", pc, pc, pct)
+				r3++
+				return nil
+			}
+			for _, o := range res.Options {
+				var names []string
+				for _, v := range o.Voters {
+					names = append(names, v.Name)
+				}
+				if err := row(o.Label, o.Count, joinNames(names)); err != nil {
+					return nil, err
+				}
+			}
+			for _, a := range res.Others {
+				who := ""
+				if a.Person != nil {
+					who = a.Person.Name
+				}
+				if err := row("기타: "+a.Text, 1, who); err != nil {
+					return nil, err
+				}
 			}
 		}
 	}

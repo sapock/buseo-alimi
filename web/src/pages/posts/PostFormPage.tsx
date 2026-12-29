@@ -12,6 +12,7 @@ import {
   type BodyFormat,
   type Category,
   type Member,
+  type Poll,
   type PostInput,
   type PostLink,
   type PostView,
@@ -29,6 +30,7 @@ import {
   Link as LinkIcon,
   ListTodo,
   Megaphone,
+  Vote,
   Plus,
   Send,
   Type,
@@ -51,7 +53,20 @@ interface Draft {
   targets: string[];
   editors: string[];
   links: PostLink[];
+  /** Todo 응답 방식: 완료 체크 | 투표 */
+  response: "check" | "poll";
+  poll: Poll;
 }
+
+const emptyPoll = (): Poll => ({
+  multi: false,
+  anonymous: false,
+  other: false,
+  options: [
+    { id: 0, label: "" },
+    { id: 0, label: "" },
+  ],
+});
 
 const empty: Draft = {
   category: "notice",
@@ -65,6 +80,8 @@ const empty: Draft = {
   targets: [],
   editors: [],
   links: [],
+  response: "check",
+  poll: emptyPoll(),
 };
 
 function fromPost(v: PostView): Draft {
@@ -82,6 +99,8 @@ function fromPost(v: PostView): Draft {
     targets: p.targetType === "selected" ? p.targets.map((t) => t.id) : [],
     editors: p.editors.map((e) => e.id),
     links: p.links,
+    response: p.poll ? "poll" : "check",
+    poll: p.poll ?? emptyPoll(),
   };
 }
 
@@ -156,6 +175,8 @@ function PostForm({ id, initial }: { id?: string; initial: Draft }) {
   const dueAt = fromInputs(d.dueDate, d.dueTime);
   const needsDue = d.category === "todo" && dueAt == null;
   const needsTargets = d.targetType === "selected" && d.targets.length === 0;
+  const isPoll = d.category === "todo" && d.response === "poll";
+  const needsOptions = isPoll && d.poll.options.filter((o) => o.label.trim() !== "").length < 2;
 
   const save = useMutation({
     mutationFn: () => {
@@ -169,6 +190,7 @@ function PostForm({ id, initial }: { id?: string; initial: Draft }) {
         targets: d.targetType === "selected" ? d.targets : [],
         editors: d.editors,
         links: d.links.filter((l) => l.url.trim() !== ""),
+        poll: isPoll ? { ...d.poll, options: d.poll.options.filter((o) => o.label.trim() !== "") } : null,
       };
       return id
         ? send<SaveResult>("PUT", `/api/posts/${id}`, input)
@@ -292,7 +314,9 @@ function PostForm({ id, initial }: { id?: string; initial: Draft }) {
             />
             <span className="text-[13px] text-zinc-500">
               {d.category === "todo"
-                ? "대상자가 '완료했어요'로 답해요. 마감이 꼭 있어야 해요."
+                ? isPoll
+                  ? "대상자가 선택지를 골라 투표해요. 마감이 꼭 있어야 해요."
+                  : "대상자가 '완료했어요'로 답해요. 마감이 꼭 있어야 해요."
                 : "알리기만 해요(응답 없음)."}
             </span>
           </div>
@@ -306,6 +330,17 @@ function PostForm({ id, initial }: { id?: string; initial: Draft }) {
             required
           />
         </div>
+
+        {d.category === "todo" && (
+          <Field icon={<Vote size={17} />} label="응답 방식">
+            <PollEditor
+              response={d.response}
+              poll={d.poll}
+              onResponse={(v) => set("response", v)}
+              onPoll={(v) => set("poll", v)}
+            />
+          </Field>
+        )}
 
         <Field icon={<CalendarClock size={17} />} label="마감">
           <div className="flex flex-wrap items-center gap-2">
@@ -512,13 +547,15 @@ function PostForm({ id, initial }: { id?: string; initial: Draft }) {
               {save.error instanceof ApiError ? save.error.message : String(save.error)}
             </p>
           ) : (
-            (needsDue || needsTargets || !d.title.trim()) && (
+            (needsDue || needsTargets || needsOptions || !d.title.trim()) && (
               <p className="mr-auto text-[13px] text-zinc-500">
                 {!d.title.trim()
                   ? "제목을 넣어 주세요"
                   : needsDue
                     ? "Todo는 마감을 정해야 등록할 수 있어요"
-                    : "대상자를 골라 주세요"}
+                    : needsTargets
+                      ? "대상자를 골라 주세요"
+                      : "투표 선택지를 두 개 이상 넣어 주세요"}
               </p>
             )
           )}
@@ -526,13 +563,133 @@ function PostForm({ id, initial }: { id?: string; initial: Draft }) {
             type="submit"
             variant="primary"
             size="lg"
-            disabled={save.isPending || needsDue || needsTargets || !d.title.trim()}
+            disabled={save.isPending || needsDue || needsTargets || needsOptions || !d.title.trim()}
           >
             <Send size={16} /> {save.isPending ? "저장하는 중…" : id ? "저장" : "등록"}
           </Button>
         </div>
       </div>
     </form>
+  );
+}
+
+/** Todo의 응답 방식(완료 체크/투표)과 투표 선택지·설정. */
+function PollEditor({
+  response,
+  poll,
+  onResponse,
+  onPoll,
+}: {
+  response: "check" | "poll";
+  poll: Poll;
+  onResponse: (v: "check" | "poll") => void;
+  onPoll: (v: Poll) => void;
+}) {
+  const setOpt = (i: number, label: string) =>
+    onPoll({ ...poll, options: poll.options.map((o, j) => (j === i ? { ...o, label } : o)) });
+  const move = (i: number, by: number) => {
+    const o = [...poll.options];
+    const j = i + by;
+    const a = o[i];
+    const b = o[j];
+    if (!a || !b) return;
+    o[i] = b;
+    o[j] = a;
+    onPoll({ ...poll, options: o });
+  };
+  const flags: [keyof Pick<Poll, "multi" | "other" | "anonymous">, string, string][] = [
+    ["multi", "여러 개 고르기", "한 사람이 선택지를 여러 개 고를 수 있어요"],
+    ["other", "기타(직접 쓰기)", "선택지에 없으면 직접 적어서 답할 수 있어요"],
+    ["anonymous", "익명", "누가 무엇을 골랐는지 아무도 볼 수 없어요(투표했는지는 보여요)"],
+  ];
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-3">
+        <Segmented
+          label="응답 방식"
+          value={response}
+          onChange={onResponse}
+          options={[
+            ["check", "완료 체크"],
+            ["poll", "투표"],
+          ]}
+        />
+        <span className="text-[13px] text-zinc-500">
+          {response === "poll"
+            ? "투표하면 응답한 것으로 쳐요. 결과는 글을 보는 사람 모두에게 늘 보여요."
+            : "대상자가 '완료했어요'를 눌러 답해요."}
+        </span>
+      </div>
+      {response === "poll" && (
+        <div className="space-y-3 rounded-xl bg-zinc-50 p-3 ring-1 ring-zinc-900/5 sm:p-4">
+          <ol className="space-y-2">
+            {poll.options.map((o, i) => (
+              <li key={i} className="flex items-center gap-2">
+                <span className="w-5 shrink-0 text-right text-[13px] text-zinc-400 tabular-nums">
+                  {i + 1}
+                </span>
+                <input
+                  value={o.label}
+                  onChange={(e) => setOpt(i, e.target.value)}
+                  maxLength={100}
+                  placeholder={i === 0 ? "예: 3/5(목) 저녁" : "선택지"}
+                  aria-label={`선택지 ${i + 1}`}
+                  className={inputBase + " min-w-0 flex-1 bg-white"}
+                />
+                <span className="hidden sm:contents">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="w-8 px-0"
+                    aria-label={`선택지 ${i + 1} 위로`}
+                    disabled={i === 0}
+                    onClick={() => move(i, -1)}
+                  >
+                    ↑
+                  </Button>
+                </span>
+                <Button
+                  variant="ghost"
+                  className="w-10 px-0"
+                  aria-label={`선택지 ${i + 1} 지우기`}
+                  disabled={poll.options.length <= 2}
+                  onClick={() => onPoll({ ...poll, options: poll.options.filter((_, j) => j !== i) })}
+                >
+                  <X size={16} />
+                </Button>
+              </li>
+            ))}
+          </ol>
+          <Button
+            size="sm"
+            variant="soft"
+            disabled={poll.options.length >= 20}
+            onClick={() => onPoll({ ...poll, options: [...poll.options, { id: 0, label: "" }] })}
+          >
+            <Plus size={14} /> 선택지 추가
+          </Button>
+          <div className="grid gap-2 border-t border-zinc-200/70 pt-3 sm:grid-cols-3">
+            {flags.map(([k, label, help]) => (
+              <label
+                key={k}
+                className="flex cursor-pointer items-start gap-2.5 rounded-lg p-1.5 hover:bg-white"
+              >
+                <input
+                  type="checkbox"
+                  checked={poll[k]}
+                  onChange={(e) => onPoll({ ...poll, [k]: e.target.checked })}
+                  className="mt-0.5 h-4 w-4 rounded border-zinc-300 text-brand-600 focus:ring-brand-500"
+                />
+                <span className="text-sm leading-snug">
+                  <span className="font-medium">{label}</span>
+                  <span className="block text-[12px] text-zinc-500">{help}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 

@@ -81,6 +81,7 @@ type Post struct {
 	Targets    []Person `json:"targets"` // selected(또는 완료 때 고정한 전체 대상)
 	Editors    []Person `json:"editors"`
 	Links      []Link   `json:"links"`
+	Poll       *Poll    `json:"poll"` // 투표 Todo만
 	Status     string   `json:"status"`
 	Source     string   `json:"source"`
 	CreatedAt  int64    `json:"createdAt"`
@@ -102,6 +103,7 @@ type Summary struct {
 	UpdatedAt  int64   `json:"updatedAt"`
 	TrashedAt  *int64  `json:"trashedAt"`
 	Mine       bool    `json:"mine"` // 내가 대상자(또는 전체 대상)인지
+	Poll       bool    `json:"poll"` // 투표 Todo인지
 	Source     string  `json:"source"`
 	// Todo만: 대상자 수, 완료한 대상자 수, 내가 완료한 시각(안 했으면 null).
 	TargetCount   int    `json:"targetCount"`
@@ -126,6 +128,7 @@ type Input struct {
 	Targets    []string `json:"targets"`
 	Editors    []string `json:"editors"`
 	Links      []Link   `json:"links"`
+	Poll       *Poll    `json:"poll"` // Todo의 응답 방식을 투표로(없으면 완료 체크)
 }
 
 // Body는 저장할 본문(소독·이미지 정리를 마친 것)이다.
@@ -206,7 +209,7 @@ func (s *Store) Normalize(ctx context.Context, in *Input) error {
 		return invalid("링크는 %d개까지예요", MaxLinks)
 	}
 	in.Links = links
-	return nil
+	return normalizePoll(in)
 }
 
 // canonicalIDs는 ID 목록을 DB의 표기로 바꾸고 겹친 것을 뺀다. 없는 ID면 오류.
@@ -263,6 +266,9 @@ func (s *Store) Create(ctx context.Context, author string, in Input, body Body) 
 	if err := writeChildren(ctx, tx, id, in, body); err != nil {
 		return 0, err
 	}
+	if err := savePoll(ctx, tx, id, in.Poll); err != nil {
+		return 0, err
+	}
 	return id, tx.Commit()
 }
 
@@ -297,6 +303,9 @@ func (s *Store) Update(ctx context.Context, id int64, in Input, body Body) error
 		if _, err := tx.ExecContext(ctx, `UPDATE posts SET targets_fixed = 0 WHERE id = ?`, id); err != nil {
 			return err
 		}
+	}
+	if err := savePoll(ctx, tx, id, in.Poll); err != nil {
+		return err
 	}
 	if err := writeChildren(ctx, tx, id, in, body); err != nil {
 		return err
@@ -373,6 +382,9 @@ func (s *Store) Get(ctx context.Context, id int64) (Post, error) {
 		return p, err
 	}
 	if p.Editors, err = s.people(ctx, `post_editors`, id); err != nil {
+		return p, err
+	}
+	if p.Poll, err = s.loadPoll(ctx, id); err != nil {
 		return p, err
 	}
 	rows, err := s.DB.QueryContext(ctx, `SELECT label, url FROM post_links WHERE post_id = ? ORDER BY position`, id)

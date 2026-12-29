@@ -248,6 +248,30 @@ func (r *Restorer) Restore(ctx context.Context, in []InFile, by string) (Restore
 			return res, err
 		}
 	}
+	// 투표: 선택지를 넣고, 이름 → 새 선택지 번호.
+	optionID := map[string]int64{}
+	poll := f.Poll != nil && f.Category == posts.CategoryTodo && len(f.Poll.Options) >= 2
+	if poll {
+		if _, err := tx.ExecContext(ctx, `UPDATE posts SET poll = 1, poll_multi = ?, poll_anonymous = ?, poll_other = ? WHERE id = ?`,
+			f.Poll.Multi, f.Poll.Anonymous, f.Poll.Other, id); err != nil {
+			return res, err
+		}
+		for i, label := range f.Poll.Options {
+			if _, dup := optionID[label]; dup {
+				continue
+			}
+			ins, err := tx.ExecContext(ctx, `INSERT INTO poll_options (post_id, position, label) VALUES (?, ?, ?)`, id, i, label)
+			if err != nil {
+				return res, err
+			}
+			if optionID[label], err = ins.LastInsertId(); err != nil {
+				return res, err
+			}
+		}
+		if f.Poll.Anonymous && f.Poll.Voters > 0 {
+			res.Notes = append(res.Notes, "익명 투표는 누가 무엇을 골랐는지 파일에 없어서 투표 결과 숫자는 되살리지 못했어요(파일의 poll.results에 남아 있어요)")
+		}
+	}
 	for _, rsp := range f.Responses {
 		if !rsp.Done {
 			continue
@@ -265,9 +289,22 @@ func (r *Restorer) Restore(ctx context.Context, in []InFile, by string) (Restore
 		if rsp.By == "merge_master" {
 			rby = "merge_master"
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO responses (post_id, member_id, memo, by, responded_at) VALUES (?, ?, ?, ?, ?)`,
-			id, canon, rsp.Memo, rby, at); err != nil {
+		other := ""
+		if poll {
+			other = rsp.Other
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO responses (post_id, member_id, memo, other, by, responded_at) VALUES (?, ?, ?, ?, ?, ?)`,
+			id, canon, rsp.Memo, other, rby, at); err != nil {
 			return res, err
+		}
+		if poll {
+			for _, c := range rsp.Choices {
+				if oid, ok := optionID[c]; ok {
+					if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO poll_votes (post_id, member_id, option_id) VALUES (?, ?, ?)`, id, canon, oid); err != nil {
+						return res, err
+					}
+				}
+			}
 		}
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM posts_fts WHERE rowid = ?`, id); err != nil { // 남은 검색 색인

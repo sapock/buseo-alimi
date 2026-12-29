@@ -139,7 +139,7 @@ func (s *Store) List(ctx context.Context, v Viewer, opt ListOptions) (ListResult
 	offset := max(opt.Offset, 0)
 
 	sel := `SELECT p.id, p.category, p.title, p.author_id, am.name, am.active, p.due_at, p.target_type, p.status, p.source,
-		p.created_at, p.updated_at, p.trashed_at, ` + target + `,
+		p.created_at, p.updated_at, p.trashed_at, p.poll, ` + target + `,
 		CASE WHEN p.category = 'todo' THEN ` + sqlTargetCount + ` ELSE 0 END,
 		CASE WHEN p.category = 'todo' THEN ` + sqlDoneCount + ` ELSE 0 END,
 		(SELECT r.responded_at FROM responses r WHERE r.post_id = p.id AND r.member_id = ? COLLATE NOCASE)
@@ -157,7 +157,7 @@ func (s *Store) List(ctx context.Context, v Viewer, opt ListOptions) (ListResult
 		var aid, aname sql.NullString
 		var aactive sql.NullBool
 		if err := rows.Scan(&x.ID, &x.Category, &x.Title, &aid, &aname, &aactive, &x.DueAt, &x.TargetType, &x.Status, &x.Source,
-			&x.CreatedAt, &x.UpdatedAt, &x.TrashedAt, &x.Mine, &x.TargetCount, &x.DoneCount, &x.MyRespondedAt); err != nil {
+			&x.CreatedAt, &x.UpdatedAt, &x.TrashedAt, &x.Poll, &x.Mine, &x.TargetCount, &x.DoneCount, &x.MyRespondedAt); err != nil {
 			return ListResult{}, err
 		}
 		if aid.Valid {

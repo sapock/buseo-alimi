@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 
 	"github.com/go-chi/chi/v5"
@@ -85,6 +86,8 @@ type postView struct {
 	// Todo만: 완료 현황(숫자)과 내 응답(안 했으면 null).
 	Progress   *posts.Progress `json:"progress"`
 	MyResponse *posts.Response `json:"myResponse"`
+	// 투표 Todo만: 결과(글을 볼 수 있는 사람 모두에게).
+	PollResult *posts.PollResult `json:"pollResult,omitempty"`
 	// 고칠 수 있는 사람에게만: 백업 파일 폴더와 쓴 시각(아직이면 null).
 	Backup *backupInfo `json:"backup,omitempty"`
 }
@@ -118,6 +121,11 @@ func (h *handlers) postView(p posts.Post, r *http.Request) postView {
 			out.MyResponse = mr
 		} else {
 			slog.Warn("내 응답 읽기 실패", "post", p.ID, "err", err)
+		}
+		if pr, err := h.Posts.PollResult(r.Context(), p, v.MemberID); err == nil {
+			out.PollResult = pr
+		} else {
+			slog.Warn("투표 결과 읽기 실패", "post", p.ID, "err", err)
 		}
 	}
 	return out
@@ -237,7 +245,7 @@ func brief(p posts.Post) map[string]any {
 		return out
 	}
 	return map[string]any{"title": p.Title, "category": p.Category, "dueAt": p.DueAt, "targetType": p.TargetType,
-		"targets": ids(p.Targets), "editors": ids(p.Editors), "links": len(p.Links), "status": p.Status}
+		"targets": ids(p.Targets), "editors": ids(p.Editors), "links": len(p.Links), "status": p.Status, "poll": p.Poll}
 }
 
 func (h *handlers) setDue(w http.ResponseWriter, r *http.Request) {
@@ -319,23 +327,38 @@ func (h *handlers) afterChange(w http.ResponseWriter, r *http.Request, before po
 	writeJSON(w, http.StatusOK, h.postView(p, r))
 }
 
-// respond는 PUT /api/posts/{id}/response {memo} — 대상자의 '완료했어요'.
+// respond는 PUT /api/posts/{id}/response — 대상자의 '완료했어요' {memo}, 투표 Todo면 투표 {choices, other}.
 func (h *handlers) respond(w http.ResponseWriter, r *http.Request) {
 	p, ok := h.loadPost(w, r, false)
 	if !ok {
 		return
 	}
 	var body struct {
-		Memo string `json:"memo"`
+		Memo    string  `json:"memo"`
+		Choices []int64 `json:"choices"`
+		Other   string  `json:"other"`
 	}
 	if !readJSON(w, r, &body) {
 		return
 	}
 	id := auth.From(r.Context())
 	before, _ := h.Posts.MyResponse(r.Context(), p.ID, id.ActorID())
-	completed, err := h.Posts.Respond(r.Context(), p, id.ActorID(), body.Memo)
+	var completed bool
+	var err error
+	detail := map[string]any{"memo": body.Memo}
+	if p.Poll != nil {
+		completed, err = h.Posts.Vote(r.Context(), p, id.ActorID(), body.Choices, body.Other)
+		// 익명 투표는 변경 기록(백업 파일에도 들어감)에 무엇을 골랐는지 남기지 않는다.
+		if p.Poll.Anonymous {
+			detail = map[string]any{"vote": "익명"}
+		} else {
+			detail = map[string]any{"choices": optionLabels(p.Poll, body.Choices), "other": body.Other}
+		}
+	} else {
+		completed, err = h.Posts.Respond(r.Context(), p, id.ActorID(), body.Memo)
+	}
 	if errors.Is(err, posts.ErrForbidden) {
-		writeError(w, http.StatusForbidden, "forbidden", "이 Todo의 대상자만 완료할 수 있어요")
+		writeError(w, http.StatusForbidden, "forbidden", "이 Todo의 대상자만 응답할 수 있어요")
 		return
 	}
 	if err != nil {
@@ -347,7 +370,7 @@ func (h *handlers) respond(w http.ResponseWriter, r *http.Request) {
 		action = "response.update"
 	}
 	audit.Log(r.Context(), h.DB, audit.Entry{ActorID: id.ActorID(), IP: id.IP, Action: action, TargetType: "post",
-		TargetID: strconv.FormatInt(p.ID, 10), Detail: map[string]any{"memo": body.Memo, "completedPost": completed}})
+		TargetID: strconv.FormatInt(p.ID, 10), Detail: mergeDetail(detail, "completedPost", completed)})
 	if completed {
 		audit.Log(r.Context(), h.DB, audit.Entry{IP: id.IP, Action: "post.auto_done", TargetType: "post",
 			TargetID: strconv.FormatInt(p.ID, 10), Detail: map[string]any{"reason": "all_responded"}})
@@ -379,6 +402,21 @@ func (h *handlers) unrespond(w http.ResponseWriter, r *http.Request) {
 	h.Hub.Publish(events.Event{Type: "post.changed", Data: map[string]any{"id": p.ID}})
 	h.kickBackup()
 	h.writePost(w, r, p.ID)
+}
+
+func optionLabels(p *posts.Poll, ids []int64) []string {
+	out := []string{}
+	for _, o := range p.Options {
+		if slices.Contains(ids, o.ID) {
+			out = append(out, o.Label)
+		}
+	}
+	return out
+}
+
+func mergeDetail(m map[string]any, k string, v any) map[string]any {
+	m[k] = v
+	return m
 }
 
 func (h *handlers) writePost(w http.ResponseWriter, r *http.Request, id int64) {
