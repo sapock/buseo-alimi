@@ -23,6 +23,7 @@ import (
 	"github.com/kardianos/service"
 
 	"github.com/sapock/buseo-alimi/internal/app"
+	"github.com/sapock/buseo-alimi/internal/archive"
 	"github.com/sapock/buseo-alimi/internal/buildinfo"
 	"github.com/sapock/buseo-alimi/internal/config"
 	"github.com/sapock/buseo-alimi/internal/db"
@@ -355,7 +356,7 @@ func cmdStatus(args []string) error {
 
 func cmdBackup(args []string) error {
 	fs, data := newFlags("backup")
-	out := fs.String("out", "", "백업 파일 경로 (기본: 백업 폴더에 alimi-manual-날짜시각.db)")
+	out := fs.String("out", "", "백업 파일 경로 (기본: 관리 › 백업에서 고른 DB 사본 폴더에 alimi-manual-날짜시각.db)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -374,7 +375,8 @@ func cmdBackup(args []string) error {
 
 	dst := *out
 	if dst == "" {
-		dst = filepath.Join(cfg.BackupDir, "alimi-manual-"+time.Now().Format("20060102-150405")+".db")
+		dir := archive.ReadBackupDir(context.Background(), conn, cfg.BackupDir)
+		dst = filepath.Join(dir, "alimi-manual-"+time.Now().Format("20060102-150405")+".db")
 	}
 	if err := db.Backup(context.Background(), conn, dst); err != nil {
 		return fmt.Errorf("백업: %w", err)

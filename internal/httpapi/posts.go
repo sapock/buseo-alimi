@@ -85,6 +85,13 @@ type postView struct {
 	// Todo만: 완료 현황(숫자)과 내 응답(안 했으면 null).
 	Progress   *posts.Progress `json:"progress"`
 	MyResponse *posts.Response `json:"myResponse"`
+	// 고칠 수 있는 사람에게만: 백업 파일 폴더와 쓴 시각(아직이면 null).
+	Backup *backupInfo `json:"backup,omitempty"`
+}
+
+type backupInfo struct {
+	Path string `json:"path"`
+	At   *int64 `json:"at"`
 }
 
 type saveResult struct {
@@ -95,6 +102,12 @@ type saveResult struct {
 func (h *handlers) postView(p posts.Post, r *http.Request) postView {
 	v := viewerOf(r)
 	out := postView{Post: p, CanEdit: posts.CanEdit(p, v), IsTarget: posts.IsTarget(p, v)}
+	if out.CanEdit && (p.Status == posts.StatusDone || p.Status == posts.StatusArchived) {
+		var b backupInfo
+		if err := h.DB.QueryRowContext(r.Context(), `SELECT backup_path, backup_at FROM posts WHERE id = ?`, p.ID).Scan(&b.Path, &b.At); err == nil {
+			out.Backup = &b
+		}
+	}
 	if p.Category == posts.CategoryTodo {
 		if pr, err := h.Posts.Progress(r.Context(), p.ID); err == nil {
 			out.Progress = &pr
@@ -210,6 +223,7 @@ func (h *handlers) updatePost(w http.ResponseWriter, r *http.Request) {
 		TargetID: strconv.FormatInt(p.ID, 10), Detail: map[string]any{
 			"before": brief(before), "after": brief(p), "bodyChanged": before.BodyHTML != p.BodyHTML}})
 	h.Hub.Publish(events.Event{Type: "post.changed", Data: map[string]any{"id": p.ID}})
+	h.kickBackup()
 	writeJSON(w, http.StatusOK, saveResult{postView: h.postView(p, r), FailedImages: failed})
 }
 
@@ -296,6 +310,7 @@ func (h *handlers) afterChange(w http.ResponseWriter, r *http.Request, before po
 	audit.Log(r.Context(), h.DB, audit.Entry{ActorID: id.ActorID(), IP: id.IP, Action: action, TargetType: "post",
 		TargetID: strconv.FormatInt(before.ID, 10), Detail: detail})
 	h.Hub.Publish(events.Event{Type: "post.changed", Data: map[string]any{"id": before.ID}})
+	h.kickBackup()
 	p, err := h.Posts.Get(r.Context(), before.ID)
 	if err != nil {
 		internalError(w, err)
@@ -339,6 +354,7 @@ func (h *handlers) respond(w http.ResponseWriter, r *http.Request) {
 	}
 	h.Hub.Publish(events.Event{Type: "response.changed", Data: map[string]any{"postId": p.ID}})
 	h.Hub.Publish(events.Event{Type: "post.changed", Data: map[string]any{"id": p.ID}})
+	h.kickBackup()
 	h.writePost(w, r, p.ID)
 }
 
@@ -361,6 +377,7 @@ func (h *handlers) unrespond(w http.ResponseWriter, r *http.Request) {
 		TargetID: strconv.FormatInt(p.ID, 10)})
 	h.Hub.Publish(events.Event{Type: "response.changed", Data: map[string]any{"postId": p.ID}})
 	h.Hub.Publish(events.Event{Type: "post.changed", Data: map[string]any{"id": p.ID}})
+	h.kickBackup()
 	h.writePost(w, r, p.ID)
 }
 

@@ -215,6 +215,8 @@ export interface PostView {
   isTarget: boolean;
   progress: Progress | null;
   myResponse: MyResponse | null;
+  /** 고칠 수 있는 사람에게만, 완료·보관 글일 때: 백업 파일 폴더와 쓴 시각(아직이면 null). */
+  backup?: { path: string; at: number | null };
 }
 
 export interface FailedImage {
@@ -272,4 +274,41 @@ export interface DashboardData {
   managed: PostSummary[];
   managedAll: boolean;
   weekEnd: number;
+}
+
+export interface BackupDir {
+  path: string;
+  default: string;
+  custom: boolean;
+}
+
+export interface BackupStatus {
+  archive: BackupDir;
+  backup: BackupDir;
+  keep: number;
+  dailyHour: number;
+  status: { lastRunAt: number; lastError: string; lastErrorAt: number; lastDaily: string };
+  written: number;
+  pending: number;
+  dbFiles: { name: string; size: number; at: number }[];
+  account: string;
+  computer: string;
+  separator: string;
+}
+
+export interface FolderListing {
+  path: string;
+  parent: string;
+  dirs: { name: string; path: string }[];
+  roots: { name: string; path: string }[];
+  error?: string;
+}
+
+export interface Restored {
+  id: number;
+  originalId: number;
+  title: string;
+  status: string;
+  images: number;
+  notes: string[];
 }

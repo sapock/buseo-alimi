@@ -13,6 +13,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/sapock/buseo-alimi/internal/archive"
 	"github.com/sapock/buseo-alimi/internal/auth"
 	"github.com/sapock/buseo-alimi/internal/db"
 	"github.com/sapock/buseo-alimi/internal/events"
@@ -49,10 +50,16 @@ func newTestEnv(t *testing.T, dev bool, admins ...string) *testEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
+	ps := &posts.Store{DB: conn}
+	up := &uploads.Store{Dir: filepath.Join(t.TempDir(), "up"), DB: conn}
+	root := t.TempDir()
+	dirs := &archive.Dirs{DB: conn, DefaultArchive: filepath.Join(root, "archive"), DefaultBackup: filepath.Join(root, "backups")}
 	srv := httptest.NewServer(New(Deps{
 		DB: conn, Hub: events.NewHub(), Web: testWeb, Version: "test", Started: time.Now(), Dev: dev,
 		Auth: a, Members: store,
-		Posts: &posts.Store{DB: conn}, Uploads: &uploads.Store{Dir: filepath.Join(t.TempDir(), "up"), DB: conn},
+		Posts: ps, Uploads: up,
+		Backup:   &archive.Service{DB: conn, Dirs: dirs, Writer: &archive.Writer{DB: conn, Posts: ps, Dirs: dirs, UploadsDir: up.Dir}},
+		Restorer: &archive.Restorer{DB: conn, Uploads: up},
 	}))
 	t.Cleanup(srv.Close)
 	return &testEnv{Server: srv, DB: conn, Members: store}

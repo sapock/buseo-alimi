@@ -62,6 +62,7 @@ admins = []
 public_host = ""
 
 # 완료된 글 백업(post.json) 폴더. 비우면 데이터 폴더 아래 archive 폴더.
+# 관리 › 백업 화면에서 폴더를 고르면 그 값이 이보다 먼저 쓰여요(아래 backup_dir도 같아요).
 # 주의: 서비스 계정(LocalSystem)은 네트워크 드라이브에 쓸 수 없어요.
 archive_dir = ""
 

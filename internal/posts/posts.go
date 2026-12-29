@@ -461,7 +461,7 @@ func (s *Store) SetDue(ctx context.Context, id int64, due *int64) error {
 	return err
 }
 
-// SetStatus는 완료 처리(done)나 다시 열기(open)를 한다.
+// SetStatus는 완료 처리(done), 다시 열기(open), 보관(archived — 완료된 글만)을 한다.
 // '부서 전체' 글이 완료되면 그때의 활성 부서원을 대상으로 고정하고, 다시 열면 고정을 푼다.
 func (s *Store) SetStatus(ctx context.Context, id int64, status string) error {
 	tx, err := s.DB.BeginTx(ctx, nil)
@@ -506,6 +506,14 @@ func (s *Store) SetStatus(ctx context.Context, id int64, status string) error {
 			}
 		}
 		_, err = tx.ExecContext(ctx, `UPDATE posts SET status = 'open', targets_fixed = 0, done_at = NULL, archived_at = NULL, updated_at = ? WHERE id = ?`, now, id)
+	case StatusArchived:
+		if cur == StatusArchived {
+			return nil
+		}
+		if cur != StatusDone {
+			return invalid("완료된 글만 보관함으로 옮길 수 있어요")
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE posts SET status = 'archived', archived_at = ?, updated_at = ? WHERE id = ?`, now, now, id)
 	default:
 		return invalid("바꿀 수 없는 상태예요: %s", status)
 	}
